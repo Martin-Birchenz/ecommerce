@@ -112,7 +112,7 @@ export default function SuperAdminDashboard() {
     setImpersonatingId(storeId);
     try {
       await impersonateStore(storeId);
-      navigate("/admin");
+      window.location.href = "/admin/dashboard";
     } catch (err) {
       alert(err.response?.data?.message || "No se pudo ingresar a la tienda");
       setImpersonatingId(null);
