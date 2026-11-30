@@ -5,6 +5,7 @@ import { CartProvider } from "./context/CartContext.jsx";
 import StoreLayout from "./layouts/StoreLayout.jsx";
 import AdminLayout from "./layouts/AdminLayout.jsx";
 
+import LandingPage from "./pages/LandingPage.jsx";
 import StoreHome from "./pages/storefront/StoreHome.jsx";
 import CheckoutReturn from "./pages/storefront/CheckoutReturn.jsx";
 
@@ -54,6 +55,9 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* 0. Landing Page Comercial Pública de MB Software */}
+          <Route path="/" element={<LandingPage />} />
+
           {/* 1. Tienda Pública Multi-Tenant ("Camaleón") */}
           <Route
             path="/t/:slug"
@@ -98,7 +102,7 @@ export default function App() {
           />
 
           {/* Fallback */}
-          <Route path="*" element={<Navigate to="/admin/login" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
