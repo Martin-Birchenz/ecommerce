@@ -55,8 +55,8 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          {/* 0. Landing Page Comercial Pública de MB Software */}
-          <Route path="/" element={<LandingPage />} />
+          {/* 0. Folleto Comercial de MB Software (apartado en /promo) */}
+          <Route path="/promo" element={<LandingPage />} />
 
           {/* 1. Tienda Pública Multi-Tenant ("Camaleón") */}
           <Route
@@ -101,8 +101,9 @@ export default function App() {
             }
           />
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Raíz y rutas desconocidas van directo al sistema */}
+          <Route path="/" element={<Navigate to="/admin/login" replace />} />
+          <Route path="*" element={<Navigate to="/admin/login" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

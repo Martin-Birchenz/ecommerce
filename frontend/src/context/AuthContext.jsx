@@ -48,6 +48,13 @@ export function AuthProvider({ children }) {
     setUser(impersonatedUser);
   };
 
+  const impersonateStore = async (storeId) => {
+    const res = await api.post(`/superadmin/stores/${storeId}/impersonate`);
+    const { token: impersonatedToken, user: impersonatedUser } = res.data.data;
+    startImpersonation(impersonatedToken, impersonatedUser);
+    return impersonatedUser;
+  };
+
   const stopImpersonation = () => {
     const backupToken = localStorage.getItem("superadmin_backup_token");
     const backupUserStr = localStorage.getItem("superadmin_backup_user");
@@ -87,6 +94,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         startImpersonation,
+        impersonateStore,
         stopImpersonation,
         isAuthenticated: Boolean(token && user),
       }}
