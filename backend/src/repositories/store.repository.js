@@ -1,19 +1,13 @@
 const pool = require("../config/db.js");
+const { toPublicSettings } = require("../utils/settings.mapper.js");
 
 const StoreRepository = {
   getBootstrapData: async (storeId) => {
-    // 1. Datos de la tienda + configuración visual y operativa (sin tokens privados)
+    // 1. Tienda + configuración. Los secretos se leen solo para saber si existen
+    //    y nunca salen de toPublicSettings.
     const [storeRows] = await pool.query(
-      `SELECT 
-        s.id, s.name, s.slug, s.business_category, s.whatsapp_number, s.email, s.address,
-        st.logo_url, st.banner_desktop_url, st.banner_mobile_url,
-        st.hero_title, st.hero_subtitle,
-        st.primary_color, st.secondary_color, st.accent_color,
-        st.background_color, st.surface_color, st.text_color, st.free_shipping_min, st.shipping_zones,
-        st.font_heading, st.font_body, st.border_radius,
-        st.bank_alias, st.bank_cbu, st.bank_holder_name,
-        st.allow_pickup, st.allow_delivery, st.flat_delivery_cost,
-        (st.mp_access_token IS NOT NULL AND st.mp_access_token != '') AS has_mercadopago
+      `SELECT s.id, s.name, s.slug, s.business_category, s.whatsapp_number, s.email, s.address,
+              st.*
        FROM stores s
        INNER JOIN store_settings st ON s.id = st.store_id
        WHERE s.id = ? LIMIT 1`,
@@ -21,10 +15,11 @@ const StoreRepository = {
     );
 
     if (storeRows.length === 0) return null;
+    const row = storeRows[0];
 
     // 2. Árbol de categorías y subcategorías activas de esta tienda
     const [catRows] = await pool.query(
-      `SELECT 
+      `SELECT
         c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
         sub.id AS subcategory_id, sub.name AS subcategory_name, sub.slug AS subcategory_slug
        FROM categories c
@@ -34,30 +29,39 @@ const StoreRepository = {
       [storeId],
     );
 
-    const categories = catRows.reduce((acc, row) => {
-      let cat = acc.find((c) => c.id === row.category_id);
-      if (!cat) {
-        cat = {
-          id: row.category_id,
-          name: row.category_name,
-          slug: row.category_slug,
+    const byId = new Map();
+    for (const r of catRows) {
+      if (!byId.has(r.category_id)) {
+        byId.set(r.category_id, {
+          id: r.category_id,
+          name: r.category_name,
+          slug: r.category_slug,
           subcategories: [],
-        };
-        acc.push(cat);
-      }
-      if (row.subcategory_id) {
-        cat.subcategories.push({
-          id: row.subcategory_id,
-          name: row.subcategory_name,
-          slug: row.subcategory_slug,
         });
       }
-      return acc;
-    }, []);
+      if (r.subcategory_id) {
+        byId.get(r.category_id).subcategories.push({
+          id: r.subcategory_id,
+          name: r.subcategory_name,
+          slug: r.subcategory_slug,
+        });
+      }
+    }
 
     return {
-      store: storeRows[0],
-      categories,
+      store: {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        business_category: row.business_category,
+        whatsapp_number: row.whatsapp_number,
+        email: row.email,
+        address: row.address,
+        ...toPublicSettings(row),
+        // Compatibilidad con versiones anteriores del frontend
+        has_mercadopago: Boolean(row.mp_access_token),
+      },
+      categories: Array.from(byId.values()),
     };
   },
 };

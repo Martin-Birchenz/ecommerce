@@ -4,8 +4,8 @@ const CouponController = {
   // Público: validar cupón en el carrito antes de confirmar
   validatePublicCoupon: async (req, res, next) => {
     try {
-      const { code, subtotal } = req.body;
-      if (!code) {
+      const { code, subtotal } = req.body || {};
+      if (!code || typeof code !== "string") {
         return res
           .status(400)
           .json({ success: false, message: "Ingresá un código de cupón" });
@@ -98,7 +98,28 @@ const CouponController = {
         usage_limit,
         expires_at,
       } = req.body;
-      const cleanCode = code.toUpperCase().trim().replace(/\s+/g, "");
+      const cleanCode = String(code || "")
+        .toUpperCase()
+        .trim()
+        .replace(/\s+/g, "");
+      const value = Number(discount_value);
+      const type = discount_type === "fixed" ? "fixed" : "percentage";
+      if (!/^[A-Z0-9_-]{3,40}$/.test(cleanCode)) {
+        return res.status(400).json({
+          success: false,
+          message: "El código debe tener entre 3 y 40 letras, números o guiones",
+        });
+      }
+      if (
+        !Number.isFinite(value) ||
+        value <= 0 ||
+        (type === "percentage" && value > 100)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "El descuento debe ser mayor a 0 (y hasta 100 si es porcentaje)",
+        });
+      }
 
       const [result] = await pool.query(
         `INSERT INTO coupons (store_id, code, discount_type, discount_value, min_order_amount, usage_limit, expires_at)
@@ -106,8 +127,8 @@ const CouponController = {
         [
           req.storeId,
           cleanCode,
-          discount_type || "percentage",
-          Number(discount_value),
+          type,
+          value,
           Number(min_order_amount || 0),
           usage_limit ? Number(usage_limit) : null,
           expires_at || null,

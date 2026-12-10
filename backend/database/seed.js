@@ -2,17 +2,32 @@ const bcrypt = require("bcryptjs");
 const pool = require("../src/config/db.js");
 require("dotenv").config();
 
+// Solo para entornos locales o de prueba. Las contraseñas se toman del entorno:
+//   SEED_SUPERADMIN_EMAIL, SEED_SUPERADMIN_PASSWORD, SEED_DEMO_PASSWORD
+// Nunca dejar contraseñas fijas en el repositorio (es público).
+const requireEnv = (key) => {
+  const value = process.env[key];
+  if (!value || value.length < 10) {
+    console.error(`❌ Definí ${key} (mínimo 10 caracteres) para correr el seed.`);
+    process.exit(1);
+  }
+  return value;
+};
+
 const seed = async () => {
+  const superEmail = process.env.SEED_SUPERADMIN_EMAIL || "admin@localhost.test";
+  const superPassword = requireEnv("SEED_SUPERADMIN_PASSWORD");
+  const demoPassword = requireEnv("SEED_DEMO_PASSWORD");
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
 
     // 1. Crear SuperAdmin (vos)
-    const superPass = await bcrypt.hash("Admin1234!", 10);
+    const superPass = await bcrypt.hash(superPassword, 10);
     await connection.query(
       `INSERT IGNORE INTO users (store_id, name, email, password_hash, role)
-       VALUES (NULL, 'Martín Birchenz', 'admin@tuplataforma.com', ?, 'superadmin')`,
-      [superPass],
+       VALUES (NULL, 'Administrador', ?, ?, 'superadmin')`,
+      [superEmail, superPass],
     );
 
     // 2. Crear Tienda Demo
@@ -34,7 +49,7 @@ const seed = async () => {
     );
 
     // 4. Admin de la Tienda Demo
-    const demoPass = await bcrypt.hash("Demo1234!", 10);
+    const demoPass = await bcrypt.hash(demoPassword, 10);
     await connection.query(
       `INSERT IGNORE INTO users (store_id, name, email, password_hash, role)
        VALUES (?, 'Dueño Demo', 'demo@tienda.com', ?, 'store_admin')`,
@@ -69,8 +84,8 @@ const seed = async () => {
 
     await connection.commit();
     console.log("✅ Seed completado:");
-    console.log("   SuperAdmin -> admin@tuplataforma.com / Admin1234!");
-    console.log("   Admin Demo -> demo@tienda.com / Demo1234!");
+    console.log(`   SuperAdmin -> ${superEmail} (contraseña de SEED_SUPERADMIN_PASSWORD)`);
+    console.log("   Admin Demo -> demo@tienda.com (contraseña de SEED_DEMO_PASSWORD)");
     console.log(
       "   Endpoint público -> GET http://localhost:3000/api/public/demo/bootstrap",
     );

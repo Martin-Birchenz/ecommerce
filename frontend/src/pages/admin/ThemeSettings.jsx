@@ -406,7 +406,11 @@ export default function ThemeSettings() {
                     />
                     <input
                       type="password"
-                      placeholder="Contraseña API Andreani"
+                      placeholder={
+                        form.has_andreani_password
+                          ? "Contraseña guardada — dejá vacío para mantenerla"
+                          : "Contraseña API Andreani"
+                      }
                       value={form.andreani_password}
                       onChange={(e) =>
                         setForm({ ...form, andreani_password: e.target.value })
@@ -442,7 +446,11 @@ export default function ThemeSettings() {
                   <div className="space-y-2 pt-1">
                     <input
                       type="password"
-                      placeholder="API Key / Token MiCorreo (opcional para tarifario)"
+                      placeholder={
+                        form.has_correo_api_key
+                          ? "API Key guardada — dejá vacío para mantenerla"
+                          : "API Key / Token MiCorreo (opcional para tarifario)"
+                      }
                       value={form.correo_api_key}
                       onChange={(e) =>
                         setForm({ ...form, correo_api_key: e.target.value })
@@ -594,7 +602,11 @@ export default function ThemeSettings() {
             </label>
             <input
               type="password"
-              placeholder="APP_USR-0000000000000000-..."
+              placeholder={
+                form.has_mp_access_token
+                  ? "•••••••• guardado — dejá vacío para mantenerlo"
+                  : "APP_USR-0000000000000000-..."
+              }
               value={form.mp_access_token}
               onChange={(e) =>
                 setForm({ ...form, mp_access_token: e.target.value })

@@ -1,5 +1,8 @@
 const pool = require("../config/db.js");
-const ShippingService = require("../services/shipping.service.js");
+const {
+  toAdminSettings,
+  fromAdminPayload,
+} = require("../utils/settings.mapper.js");
 
 const slugify = (text) =>
   text
@@ -13,9 +16,8 @@ const slugify = (text) =>
 const AdminStoreController = {
   getSettings: async (req, res, next) => {
     try {
-      await ShippingService.ensureShippingSchema();
       const [rows] = await pool.query(
-        `SELECT s.id, s.name, s.slug, s.whatsapp_number, s.address, st.*
+        `SELECT s.id, s.name, s.slug, s.whatsapp_number, s.address, s.email, st.*
          FROM stores s
          INNER JOIN store_settings st ON s.id = st.store_id
          WHERE s.id = ? LIMIT 1`,
@@ -26,147 +28,47 @@ const AdminStoreController = {
           .status(404)
           .json({ success: false, message: "Tienda no encontrada" });
       }
-      res.status(200).json({ success: true, data: rows[0] });
+      res.status(200).json({ success: true, data: toAdminSettings(rows[0]) });
     } catch (error) {
       next(error);
     }
   },
 
   updateSettings: async (req, res, next) => {
+    const connection = await pool.getConnection();
     try {
-      await ShippingService.ensureShippingSchema();
-      const storeId = req.storeId;
-      const {
-        logo_url,
-        banner_url,
-        primary_color,
-        secondary_color,
-        accent_color,
-        background_color,
-        font_family,
-        hero_title,
-        hero_subtitle,
-        whatsapp_number,
-        instagram_url,
-        address,
-        business_hours,
-        mp_enabled,
-        mp_access_token,
-        transfer_enabled,
-        transfer_alias,
-        transfer_cbu,
-        transfer_holder,
-        cash_pickup_enabled,
-        delivery_enabled,
-        pickup_enabled,
-        flat_delivery_cost,
-        free_shipping_min,
-        shipping_zones,
-        origin_postal_code,
-        andreani_enabled,
-        andreani_user,
-        andreani_password,
-        andreani_contract,
-        correo_enabled,
-        correo_api_key,
-        correo_agreement,
-      } = req.body;
+      const { settings, store } = fromAdminPayload(req.body);
 
-      const serializedZones =
-        shipping_zones === undefined
-          ? null
-          : shipping_zones === null
-            ? null
-            : JSON.stringify(shipping_zones);
+      await connection.beginTransaction();
 
-      await pool.query(
-        `UPDATE store_settings SET
-          logo_url = COALESCE(?, logo_url),
-          banner_url = COALESCE(?, banner_url),
-          primary_color = COALESCE(?, primary_color),
-          secondary_color = COALESCE(?, secondary_color),
-          accent_color = COALESCE(?, accent_color),
-          background_color = COALESCE(?, background_color),
-          font_family = COALESCE(?, font_family),
-          hero_title = COALESCE(?, hero_title),
-          hero_subtitle = COALESCE(?, hero_subtitle),
-          whatsapp_number = COALESCE(?, whatsapp_number),
-          instagram_url = COALESCE(?, instagram_url),
-          address = COALESCE(?, address),
-          business_hours = COALESCE(?, business_hours),
-          mp_enabled = COALESCE(?, mp_enabled),
-          mp_access_token = COALESCE(?, mp_access_token),
-          transfer_enabled = COALESCE(?, transfer_enabled),
-          transfer_alias = COALESCE(?, transfer_alias),
-          transfer_cbu = COALESCE(?, transfer_cbu),
-          transfer_holder = COALESCE(?, transfer_holder),
-          cash_pickup_enabled = COALESCE(?, cash_pickup_enabled),
-          delivery_enabled = COALESCE(?, delivery_enabled),
-          pickup_enabled = COALESCE(?, pickup_enabled),
-          flat_delivery_cost = COALESCE(?, flat_delivery_cost),
-          free_shipping_min = ?,
-          shipping_zones = COALESCE(?, shipping_zones),
-          origin_postal_code = COALESCE(?, origin_postal_code),
-          andreani_enabled = COALESCE(?, andreani_enabled),
-          andreani_user = COALESCE(?, andreani_user),
-          andreani_password = COALESCE(?, andreani_password),
-          andreani_contract = COALESCE(?, andreani_contract),
-          correo_enabled = COALESCE(?, correo_enabled),
-          correo_api_key = COALESCE(?, correo_api_key),
-          correo_agreement = COALESCE(?, correo_agreement)
-         WHERE store_id = ?`,
-        [
-          logo_url ?? null,
-          banner_url ?? null,
-          primary_color ?? null,
-          secondary_color ?? null,
-          accent_color ?? null,
-          background_color ?? null,
-          font_family ?? null,
-          hero_title ?? null,
-          hero_subtitle ?? null,
-          whatsapp_number ?? null,
-          instagram_url ?? null,
-          address ?? null,
-          business_hours ?? null,
-          mp_enabled !== undefined ? (mp_enabled ? 1 : 0) : null,
-          mp_access_token !== undefined ? mp_access_token || null : null,
-          transfer_enabled !== undefined ? (transfer_enabled ? 1 : 0) : null,
-          transfer_alias ?? null,
-          transfer_cbu ?? null,
-          transfer_holder ?? null,
-          cash_pickup_enabled !== undefined
-            ? cash_pickup_enabled
-              ? 1
-              : 0
-            : null,
-          delivery_enabled !== undefined ? (delivery_enabled ? 1 : 0) : null,
-          pickup_enabled !== undefined ? (pickup_enabled ? 1 : 0) : null,
-          flat_delivery_cost !== undefined ? Number(flat_delivery_cost) : null,
-          free_shipping_min !== undefined &&
-          free_shipping_min !== "" &&
-          free_shipping_min !== null
-            ? Number(free_shipping_min)
-            : null,
-          serializedZones,
-          origin_postal_code ?? null,
-          andreani_enabled !== undefined ? (andreani_enabled ? 1 : 0) : null,
-          andreani_user ?? null,
-          andreani_password ?? null,
-          andreani_contract ?? null,
-          correo_enabled !== undefined ? (correo_enabled ? 1 : 0) : null,
-          correo_api_key ?? null,
-          correo_agreement ?? null,
-          storeId,
-        ],
-      );
+      const settingCols = Object.keys(settings);
+      if (settingCols.length > 0) {
+        await connection.query(
+          `UPDATE store_settings SET ${settingCols.map((c) => `\`${c}\` = ?`).join(", ")}
+           WHERE store_id = ?`,
+          [...settingCols.map((c) => settings[c]), req.storeId],
+        );
+      }
 
+      const storeCols = Object.keys(store);
+      if (storeCols.length > 0) {
+        await connection.query(
+          `UPDATE stores SET ${storeCols.map((c) => `\`${c}\` = ?`).join(", ")}
+           WHERE id = ?`,
+          [...storeCols.map((c) => store[c]), req.storeId],
+        );
+      }
+
+      await connection.commit();
       res.status(200).json({
         success: true,
         message: "Configuración de tienda actualizada correctamente",
       });
     } catch (error) {
+      await connection.rollback();
       next(error);
+    } finally {
+      connection.release();
     }
   },
 

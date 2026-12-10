@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   X,
   Trash2,
@@ -41,21 +41,21 @@ export default function CartDrawer() {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [deliveryType, setDeliveryType] = useState(
-    settings.pickup_enabled === false ? "delivery" : "pickup",
-  );
-  const [selectedZoneName, setSelectedZoneName] = useState(
-    shippingZones[0]?.name || "",
-  );
+  const [deliveryChoice, setDeliveryType] = useState(null);
+  const availableDelivery = [
+    settings.pickup_enabled !== false && "pickup",
+    settings.delivery_enabled !== false && "delivery",
+  ].filter(Boolean);
+  const deliveryType = availableDelivery.includes(deliveryChoice)
+    ? deliveryChoice
+    : availableDelivery[0] || "pickup";
+  const [zoneChoice, setSelectedZoneName] = useState("");
+  const selectedZoneName = shippingZones.some((z) => z.name === zoneChoice)
+    ? zoneChoice
+    : shippingZones[0]?.name || "";
   const [shippingAddress, setShippingAddress] = useState("");
   const [shippingNotes, setShippingNotes] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState(
-    settings.mp_enabled
-      ? "mercadopago"
-      : settings.transfer_enabled
-        ? "transfer"
-        : "cash_pickup",
-  );
+  const [paymentChoice, setPaymentMethod] = useState(null);
 
   // Estado de Cupón
   const [couponInput, setCouponInput] = useState("");
@@ -67,30 +67,27 @@ export default function CartDrawer() {
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
-  useEffect(() => {
-    if (shippingZones.length > 0 && !selectedZoneName) {
-      setSelectedZoneName(shippingZones[0].name);
-    }
-  }, [shippingZones, selectedZoneName]);
-
-  useEffect(() => {
-    if (!appliedCoupon) return;
-    if (subtotal <= 0) {
-      setAppliedCoupon(null);
-      return;
-    }
-    const newDiscount =
-      appliedCoupon.discount_type === "percentage"
+  // El descuento se recalcula con el subtotal actual (si cambia el carrito).
+  const discountAmount =
+    appliedCoupon && subtotal > 0
+      ? appliedCoupon.discount_type === "percentage"
         ? Number(((subtotal * appliedCoupon.discount_value) / 100).toFixed(2))
-        : Math.min(subtotal, appliedCoupon.discount_value);
-    setAppliedCoupon((prev) => ({ ...prev, discount_amount: newDiscount }));
-  }, [subtotal]);
+        : Math.min(subtotal, Number(appliedCoupon.discount_value))
+      : 0;
+
+  // Medios de pago habilitados por el comercio. Se calcula en cada render porque
+  // la configuración de la tienda llega después del primer montaje.
+  const availablePayments = [
+    settings.mp_enabled && "mercadopago",
+    settings.transfer_enabled && "transfer",
+    settings.cash_pickup_enabled && "cash_pickup",
+  ].filter(Boolean);
+  const paymentMethod = availablePayments.includes(paymentChoice)
+    ? paymentChoice
+    : availablePayments[0] || null;
 
   if (!isOpen || !store) return null;
 
-  const discountAmount = appliedCoupon
-    ? Number(appliedCoupon.discount_amount)
-    : 0;
   const netMerchandise = Math.max(0, subtotal - discountAmount);
 
   const freeShippingMin = settings.free_shipping_min
@@ -146,7 +143,7 @@ export default function CartDrawer() {
         shipping_address: deliveryType === "delivery" ? shippingAddress : null,
         shipping_notes: shippingNotes || null,
         payment_method: paymentMethod,
-        coupon_code: appliedCoupon?.code || null,
+        coupon_code: discountAmount > 0 ? appliedCoupon.code : null,
         items: items.map((i) => ({
           variant_id: i.variant_id,
           quantity: i.quantity,
@@ -545,7 +542,7 @@ export default function CartDrawer() {
                 3. Medio de pago
               </h3>
               <div className="space-y-2">
-                {settings.mp_enabled && (
+                {availablePayments.includes("mercadopago") && (
                   <label className="flex items-center gap-2.5 p-2.5 border rounded-lg cursor-pointer text-sm">
                     <input
                       type="radio"
@@ -559,7 +556,7 @@ export default function CartDrawer() {
                     </span>
                   </label>
                 )}
-                {settings.transfer_enabled !== false && (
+                {availablePayments.includes("transfer") && (
                   <label className="flex items-center gap-2.5 p-2.5 border rounded-lg cursor-pointer text-sm">
                     <input
                       type="radio"
@@ -571,7 +568,7 @@ export default function CartDrawer() {
                     <span className="font-medium">Transferencia Bancaria</span>
                   </label>
                 )}
-                {settings.cash_pickup_enabled !== false && (
+                {availablePayments.includes("cash_pickup") && (
                   <label className="flex items-center gap-2.5 p-2.5 border rounded-lg cursor-pointer text-sm">
                     <input
                       type="radio"
@@ -584,6 +581,12 @@ export default function CartDrawer() {
                       Efectivo al retirar / recibir
                     </span>
                   </label>
+                )}
+                {availablePayments.length === 0 && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                    Este comercio todavía no configuró medios de pago online.
+                    Escribile por WhatsApp para coordinar tu pedido.
+                  </p>
                 )}
               </div>
             </div>
@@ -623,7 +626,7 @@ export default function CartDrawer() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !paymentMethod}
                 className="w-full mt-3 py-3 rounded-xl text-white font-bold text-sm transition opacity-95 hover:opacity-100 disabled:opacity-50"
                 style={{ backgroundColor: "var(--color-primary, #0f172a)" }}
               >

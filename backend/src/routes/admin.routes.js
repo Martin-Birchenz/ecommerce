@@ -38,8 +38,30 @@ router.patch(
   OrderController.updateOrderStatus,
 );
 
-router.get("/settings", AdminStoreController.getSettings);
-router.put("/settings", AdminStoreController.updateSettings);
+// Configuración (incluye credenciales de cobro y envío): solo el dueño del comercio
+router.get(
+  "/settings",
+  requireRole("store_admin"),
+  AdminStoreController.getSettings,
+);
+router.put(
+  "/settings",
+  requireRole("store_admin"),
+  AdminStoreController.updateSettings,
+);
+
+// Subida de una imagen suelta (logo, banner) desde el editor de diseño
+router.post("/upload", upload.single("image"), (req, res) => {
+  if (!req.file) {
+    return res
+      .status(400)
+      .json({ success: false, message: "No se recibió ninguna imagen" });
+  }
+  return res.status(200).json({
+    success: true,
+    data: { url: req.file.path, public_id: req.file.filename },
+  });
+});
 router.get("/categories", AdminStoreController.getCategories);
 router.post("/categories", AdminStoreController.createCategory);
 router.put(
@@ -60,6 +82,7 @@ router.post(
   "/orders/:id/shipping-label",
   OrderController.generateShippingLabel,
 );
+router.patch("/orders/:id/tracking", OrderController.setTracking);
 router.get(
   "/orders/:id/shipping-label/print",
   OrderController.printShippingLabel,

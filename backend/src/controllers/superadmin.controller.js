@@ -99,6 +99,9 @@ const SuperAdminController = {
         "UPDATE stores SET plan_status = ?, is_active = ? WHERE id = ?",
         [plan_status, isActive, storeId],
       );
+      console.info(
+        `[AUDIT] superadmin ${req.user.userId} cambió la tienda ${storeId} a ${plan_status}`,
+      );
 
       res
         .status(200)
@@ -124,21 +127,29 @@ const SuperAdminController = {
         });
       }
 
+      // El token de impersonación usa el mismo formato que el login normal
+      // (userId/storeId/role), así el middleware lo interpreta igual, y deja
+      // registrado quién lo emitió.
+      const tokenPayload = {
+        userId: req.user.userId,
+        storeId: store.id,
+        role: "store_admin",
+        impersonatedBy: req.user.userId,
+      };
+      const token = jwt.sign(tokenPayload, process.env.JWT_SECRET, {
+        expiresIn: "2h",
+      });
+      console.info(
+        `[AUDIT] superadmin ${req.user.userId} impersonó la tienda ${store.id} (${store.slug})`,
+      );
+
       const payload = {
-        id: req.user.id,
-        email: req.user.email,
         role: "store_admin",
         storeId: store.id,
         storeSlug: store.slug,
         storeName: store.name,
         impersonatedBySuperAdmin: true,
       };
-
-      const token = jwt.sign(
-        payload,
-        process.env.JWT_SECRET || "default_jwt_secret_dev",
-        { expiresIn: "4h" },
-      );
 
       return res.status(200).json({
         success: true,

@@ -13,12 +13,15 @@ const verifyToken = (req, res, next) => {
   const token = authHeader.split(" ")[1];
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
 
     req.user = {
       userId: decoded.userId,
       storeId: decoded.storeId, // null si es superadmin
       role: decoded.role,
+      impersonatedBy: decoded.impersonatedBy || null,
     };
 
     // Si es un usuario de comercio, fijamos su storeId obligatorio

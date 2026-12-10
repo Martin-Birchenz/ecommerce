@@ -64,16 +64,20 @@ const OrderController = {
   // Admin: listar pedidos del comercio con sus ítems
   getAdminOrders: async (req, res, next) => {
     try {
-      await ShippingService.ensureShippingSchema();
       const { status } = req.query;
-      let sql = `SELECT * FROM orders WHERE store_id = ?`;
+      // Alias para el panel: delivery_type / shipping_address / shipping_notes
+      let sql = `SELECT o.*,
+                        CASE WHEN o.delivery_method = 'pickup' THEN 'pickup' ELSE 'delivery' END AS delivery_type,
+                        o.delivery_address AS shipping_address,
+                        o.customer_notes AS shipping_notes
+                 FROM orders o WHERE o.store_id = ?`;
       const params = [req.storeId];
 
       if (status && status !== "all") {
-        sql += " AND status = ?";
+        sql += " AND o.status = ?";
         params.push(status);
       }
-      sql += " ORDER BY created_at DESC LIMIT 100";
+      sql += " ORDER BY o.created_at DESC LIMIT 200";
 
       const [orders] = await pool.query(sql, params);
 
@@ -118,6 +122,35 @@ const OrderController = {
     }
   },
 
+  // Admin: cargar el código de seguimiento real que entregó el transportista
+  setTracking: async (req, res, next) => {
+    try {
+      const orderId = Number(req.params.id);
+      const carrier = String(req.body?.carrier || "").trim();
+      const code = String(req.body?.tracking_code || "").trim();
+      if (!["andreani", "correo_argentino", "propio"].includes(carrier)) {
+        return res.status(400).json({ success: false, message: "Transportista no válido" });
+      }
+      if (code.length < 4 || code.length > 100 || !/^[A-Za-z0-9-]+$/.test(code)) {
+        return res.status(400).json({
+          success: false,
+          message: "El código de seguimiento solo puede tener letras, números y guiones",
+        });
+      }
+      const [result] = await pool.query(
+        `UPDATE orders SET shipping_carrier = ?, shipping_tracking_code = ?
+         WHERE id = ? AND store_id = ? AND delivery_method <> 'pickup'`,
+        [carrier, code, orderId, req.storeId],
+      );
+      if (result.affectedRows === 0) {
+        return res.status(404).json({ success: false, message: "Pedido con envío no encontrado" });
+      }
+      res.status(200).json({ success: true, message: "Seguimiento guardado" });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   // Admin: HTML imprimible 10x15cm de etiqueta
   printShippingLabel: async (req, res, next) => {
     try {
@@ -156,17 +189,18 @@ const OrderController = {
 
       const currentOrder = orders[0];
 
+      // Un pedido cancelado ya devolvió su stock: reactivarlo lo duplicaría.
+      if (currentOrder.status === "cancelled" && status !== "cancelled") {
+        await connection.rollback();
+        return res.status(409).json({
+          success: false,
+          message:
+            "Un pedido cancelado no se puede reactivar. Creá un pedido nuevo si el cliente vuelve a comprar.",
+        });
+      }
+
       if (status === "cancelled" && currentOrder.status !== "cancelled") {
-        const [items] = await connection.query(
-          "SELECT variant_id, quantity FROM order_items WHERE order_id = ? AND store_id = ?",
-          [orderId, req.storeId],
-        );
-        for (const item of items) {
-          await connection.query(
-            "UPDATE product_variants SET stock = stock + ? WHERE id = ? AND store_id = ?",
-            [item.quantity, item.variant_id, req.storeId],
-          );
-        }
+        await OrderService.restoreStock(connection, req.storeId, orderId);
       }
 
       await connection.query(

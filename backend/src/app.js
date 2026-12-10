@@ -10,6 +10,17 @@ const OrderController = require("./controllers/order.controller.js");
 
 const app = express();
 
+// Render / Vercel ponen un proxy delante: necesario para que req.ip sea la IP real
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  next();
+});
+
 // CORS configurado sin barras finales
 const allowedOrigins = [
   "http://localhost:5173",
@@ -56,9 +67,29 @@ app.post(
   OrderController.mercadoPagoWebhook,
 );
 
+app.use("/api", (req, res) => {
+  res.status(404).json({ success: false, message: "Recurso no encontrado" });
+});
+
 // Manejador global de errores
+// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error("[ERROR]:", err);
+  if (err.name === "MulterError" || /allowed|format/i.test(err.message || "")) {
+    return res.status(400).json({
+      success: false,
+      message:
+        err.code === "LIMIT_FILE_SIZE"
+          ? "La imagen supera los 5 MB"
+          : "Formato de imagen no admitido (jpg, png o webp)",
+    });
+  }
+
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ success: false, message: "JSON inválido" });
+  }
+
+  const status = err.statusCode || 500;
+  if (status >= 500) console.error("[ERROR]:", err);
 
   if (err.code === "ER_DUP_ENTRY") {
     return res.status(409).json({
@@ -67,9 +98,13 @@ app.use((err, req, res, next) => {
     });
   }
 
-  return res.status(err.statusCode || 500).json({
+  // Los errores 500 no exponen detalles internos (SQL, rutas, stack) al cliente.
+  return res.status(status).json({
     success: false,
-    message: err.message || "Error interno del servidor",
+    message:
+      status >= 500
+        ? "Ocurrió un error interno. Si persiste, contactá a soporte."
+        : err.message,
   });
 });
 

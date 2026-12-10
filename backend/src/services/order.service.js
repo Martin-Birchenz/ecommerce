@@ -1,5 +1,43 @@
 const pool = require("../config/db.js");
+const crypto = require("crypto");
 const { MercadoPagoConfig, Preference, Payment } = require("mercadopago");
+const { httpError } = require("../utils/http.js");
+const { parseZones } = require("../utils/settings.mapper.js");
+
+// La API pública habla de pickup/delivery; la base guarda el enum delivery_method.
+const DELIVERY_METHOD = { pickup: "pickup", delivery: "local_delivery" };
+
+// Ej: 261210-7KQ3M (fecha + 5 caracteres aleatorios). Único por tienda (índice uq_store_order_number).
+const generateOrderNumber = () => {
+  const d = new Date();
+  const ymd = `${String(d.getUTCFullYear()).slice(-2)}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
+  const rand = crypto.randomBytes(4).readUInt32BE(0).toString(36).toUpperCase().padStart(5, "0").slice(-5);
+  return `${ymd}-${rand}`;
+};
+
+const restoreStock = async (connection, storeId, orderId) => {
+  const [items] = await connection.query(
+    `SELECT oi.variant_id, oi.quantity
+     FROM order_items oi
+     INNER JOIN orders o ON o.id = oi.order_id
+     WHERE oi.order_id = ? AND o.store_id = ?`,
+    [orderId, storeId],
+  );
+  for (const item of items) {
+    await connection.query(
+      "UPDATE product_variants SET stock = stock + ? WHERE id = ? AND store_id = ?",
+      [item.quantity, item.variant_id, storeId],
+    );
+  }
+  // Liberar también el uso del cupón, si lo hubo.
+  await connection.query(
+    `UPDATE coupons c
+     INNER JOIN orders o ON o.store_id = c.store_id AND o.coupon_code = c.code
+     SET c.used_count = GREATEST(c.used_count - 1, 0)
+     WHERE o.id = ? AND o.store_id = ?`,
+    [orderId, storeId],
+  );
+};
 
 const OrderService = {
   createOrder: async (storeId, payload) => {
@@ -9,8 +47,8 @@ const OrderService = {
 
       // 1. Verificar configuración de medios de pago, envío y zonas de la tienda
       const [settingsRows] = await connection.query(
-        `SELECT mp_enabled, transfer_enabled, cash_pickup_enabled,
-                delivery_enabled, pickup_enabled, flat_delivery_cost,
+        `SELECT mp_enabled, mp_access_token, transfer_enabled, cash_pickup_enabled,
+                allow_delivery, allow_pickup, flat_delivery_cost,
                 free_shipping_min, shipping_zones
          FROM store_settings
          WHERE store_id = ? LIMIT 1`,
@@ -23,7 +61,10 @@ const OrderService = {
       }
       const settings = settingsRows[0];
 
-      if (payload.payment_method === "mercadopago" && !settings.mp_enabled) {
+      if (
+        payload.payment_method === "mercadopago" &&
+        (!settings.mp_enabled || !settings.mp_access_token)
+      ) {
         const err = new Error("Este comercio no tiene habilitado Mercado Pago");
         err.statusCode = 400;
         throw err;
@@ -41,10 +82,11 @@ const OrderService = {
         err.statusCode = 400;
         throw err;
       }
-      if (payload.delivery_type === "delivery" && !settings.delivery_enabled) {
-        const err = new Error("Este comercio no realiza envíos a domicilio");
-        err.statusCode = 400;
-        throw err;
+      if (payload.delivery_type === "delivery" && !settings.allow_delivery) {
+        throw httpError(400, "Este comercio no realiza envíos a domicilio");
+      }
+      if (payload.delivery_type === "pickup" && !settings.allow_pickup) {
+        throw httpError(400, "Este comercio no ofrece retiro en el local");
       }
 
       // 2. Agrupar y ordenar variant_ids para evitar deadlocks en FOR UPDATE
@@ -186,10 +228,7 @@ const OrderService = {
       if (payload.delivery_type === "delivery") {
         let baseShipping = Number(settings.flat_delivery_cost || 0);
 
-        const zones =
-          typeof settings.shipping_zones === "string"
-            ? JSON.parse(settings.shipping_zones)
-            : settings.shipping_zones;
+        const zones = parseZones(settings.shipping_zones);
 
         if (
           Array.isArray(zones) &&
@@ -222,13 +261,16 @@ const OrderService = {
       const totalAmount = Number(
         (netMerchandiseTotal + shippingCost).toFixed(2),
       );
-      const orderNumber = `ORD-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
-
-      // 5. Insertar cabecera del pedido
-      const [orderResult] = await connection.query(
+      // 5. Insertar cabecera del pedido (reintenta si el número aleatorio colisiona)
+      let orderNumber;
+      let orderResult;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        orderNumber = generateOrderNumber();
+        try {
+          [orderResult] = await connection.query(
         `INSERT INTO orders
           (store_id, order_number, customer_name, customer_phone, customer_email,
-           delivery_type, shipping_address, shipping_notes, payment_method, coupon_code,
+           delivery_method, delivery_address, customer_notes, payment_method, coupon_code,
            status, subtotal, discount_amount, shipping_cost, total_amount)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
         [
@@ -237,7 +279,7 @@ const OrderService = {
           payload.customer_name,
           payload.customer_phone,
           payload.customer_email || null,
-          payload.delivery_type,
+          DELIVERY_METHOD[payload.delivery_type],
           payload.delivery_type === "delivery"
             ? payload.shipping_address
             : null,
@@ -249,17 +291,21 @@ const OrderService = {
           shippingCost,
           totalAmount,
         ],
-      );
+          );
+          break;
+        } catch (insertError) {
+          if (insertError.code !== "ER_DUP_ENTRY" || attempt === 2) throw insertError;
+        }
+      }
 
       const orderId = orderResult.insertId;
 
       for (const item of resolvedItems) {
         await connection.query(
           `INSERT INTO order_items
-            (store_id, order_id, product_id, variant_id, product_name_snapshot, variant_label_snapshot, quantity, unit_price, subtotal)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (order_id, product_id, variant_id, product_name_snapshot, variant_label_snapshot, quantity, unit_price, subtotal)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            storeId,
             orderId,
             item.product_id,
             item.variant_id,
@@ -304,6 +350,9 @@ const OrderService = {
       throw err;
     }
     const order = orders[0];
+    if (order.status !== "pending" || order.payment_method !== "mercadopago") {
+      throw httpError(409, "Este pedido ya no admite un nuevo link de pago");
+    }
 
     const [settingsRows] = await pool.query(
       "SELECT mp_enabled, mp_access_token FROM store_settings WHERE store_id = ? LIMIT 1",
@@ -326,9 +375,10 @@ const OrderService = {
     const frontendBase = (
       process.env.FRONTEND_URL || "http://localhost:5173"
     ).replace(/\/$/, "");
-    const backendBase = (
-      process.env.BACKEND_URL || "https://ecommerce-z6at.onrender.com"
-    ).replace(/\/$/, "");
+    if (!process.env.BACKEND_URL) {
+      throw httpError(500, "BACKEND_URL no está configurada en el servidor");
+    }
+    const backendBase = process.env.BACKEND_URL.replace(/\/$/, "");
 
     const response = await preference.create({
       body: {
@@ -341,6 +391,7 @@ const OrderService = {
             unit_price: Number(order.total_amount),
           },
         ],
+        ...(order.customer_email ? { payer: { email: order.customer_email } } : {}),
         external_reference: `${storeId}:${order.id}`,
         notification_url: `${backendBase}/api/webhooks/mercadopago/${storeId}`,
         back_urls: {
@@ -375,15 +426,15 @@ const OrderService = {
 
       if (!paymentInfo?.external_reference) return;
 
-      const [, orderIdStr] = String(paymentInfo.external_reference).split(":");
+      const [refStoreStr, orderIdStr] = String(paymentInfo.external_reference).split(":");
       const orderId = Number(orderIdStr);
-      if (!orderId) return;
+      if (!orderId || Number(refStoreStr) !== Number(storeId)) return;
 
       await connection.beginTransaction();
 
       // Bloquear orden para garantizar idempotencia si MP reenvía el webhook
       const [orders] = await connection.query(
-        "SELECT id, status FROM orders WHERE id = ? AND store_id = ? FOR UPDATE",
+        "SELECT id, status, total_amount FROM orders WHERE id = ? AND store_id = ? FOR UPDATE",
         [orderId, storeId],
       );
 
@@ -395,11 +446,26 @@ const OrderService = {
       const currentStatus = orders[0].status;
 
       if (paymentInfo.status === "approved") {
-        if (currentStatus !== "paid") {
+        const paid = Number(paymentInfo.transaction_amount || 0);
+        const expected = Number(orders[0].total_amount);
+        if (paid + 0.01 < expected) {
+          console.warn(
+            `[MP Webhook] Pago ${paymentId} de $${paid} menor al total $${expected} del pedido ${orderId}. No se marca como pagado.`,
+          );
+        } else if (currentStatus === "pending") {
           // El stock ya fue reservado al crear la orden en createOrder
           await connection.query(
             "UPDATE orders SET status = 'paid', mp_payment_id = ? WHERE id = ? AND store_id = ?",
             [String(paymentId), orderId, storeId],
+          );
+        } else if (currentStatus === "cancelled") {
+          // Pago aprobado sobre un pedido ya cancelado (stock devuelto): requiere revisión manual.
+          await connection.query(
+            "UPDATE orders SET mp_payment_id = ? WHERE id = ? AND store_id = ?",
+            [String(paymentId), orderId, storeId],
+          );
+          console.warn(
+            `[MP Webhook] Pago aprobado ${paymentId} para pedido cancelado ${orderId}. Revisar y reembolsar o reactivar.`,
           );
         }
       } else if (
@@ -408,16 +474,7 @@ const OrderService = {
         currentStatus === "pending"
       ) {
         // Devolver stock reservado si el pago fue rechazado o cancelado
-        const [items] = await connection.query(
-          "SELECT variant_id, quantity FROM order_items WHERE order_id = ? AND store_id = ?",
-          [orderId, storeId],
-        );
-        for (const item of items) {
-          await connection.query(
-            "UPDATE product_variants SET stock = stock + ? WHERE id = ? AND store_id = ?",
-            [item.quantity, item.variant_id, storeId],
-          );
-        }
+        await restoreStock(connection, storeId, orderId);
         await connection.query(
           "UPDATE orders SET status = 'cancelled', mp_payment_id = ? WHERE id = ? AND store_id = ?",
           [String(paymentId), orderId, storeId],
@@ -433,5 +490,7 @@ const OrderService = {
     }
   },
 };
+
+OrderService.restoreStock = restoreStock;
 
 module.exports = OrderService;

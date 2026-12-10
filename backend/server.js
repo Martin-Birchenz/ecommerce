@@ -1,17 +1,56 @@
+require("dotenv").config();
 const app = require("./src/app.js");
 const pool = require("./src/config/db.js");
-require("dotenv").config();
+const { REQUIRED_COLUMNS } = require("./database/migrations/index.js");
 
 const PORT = process.env.PORT || 3000;
 
+const checkEnvironment = () => {
+  const secret = process.env.JWT_SECRET || "";
+  if (secret.length < 32) {
+    console.error(
+      "❌ JWT_SECRET falta o es demasiado corto (mínimo 32 caracteres). " +
+        "Generá uno con: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"",
+    );
+    process.exit(1);
+  }
+  for (const key of ["FRONTEND_URL", "BACKEND_URL"]) {
+    if (!process.env[key]) {
+      console.warn(`⚠️  ${key} no está configurada (necesaria para Mercado Pago).`);
+    }
+  }
+};
+
+const checkSchema = async () => {
+  const missing = [];
+  for (const { table, column } of REQUIRED_COLUMNS) {
+    const [rows] = await pool.query(
+      `SELECT 1 FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+      [table, column],
+    );
+    if (rows.length === 0) missing.push(`${table}.${column}`);
+  }
+  if (missing.length > 0) {
+    console.error(
+      `❌ Faltan columnas en la base: ${missing.join(", ")}.\n` +
+        "   Ejecutá `npm run migrate` (cambios solo aditivos, no borra datos).",
+    );
+  }
+  return missing.length === 0;
+};
+
 const startServer = async () => {
+  checkEnvironment();
   try {
     const connection = await pool.getConnection();
-    console.log("✅ Conexión exitosa a MySQL (Aiven Cloud)");
+    console.log("✅ Conexión exitosa a MySQL");
     connection.release();
 
+    await checkSchema();
+
     app.listen(PORT, () => {
-      console.log(`🚀 Servidor SaaS corriendo en http://localhost:${PORT}`);
+      console.log(`🚀 API escuchando en el puerto ${PORT}`);
     });
   } catch (error) {
     console.error("❌ Error al conectar con MySQL:", error.message);

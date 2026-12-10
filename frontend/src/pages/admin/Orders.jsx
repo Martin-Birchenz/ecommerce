@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Printer, Truck } from "lucide-react";
 import api from "../../config/api.js";
+import { escapeHtml } from "../../utils/escapeHtml.js";
 
 const STATUS_LABELS = {
   pending: { text: "Pendiente", color: "bg-amber-100 text-amber-800" },
@@ -74,15 +75,33 @@ export default function Orders() {
     }
   };
 
+  const handleSetTracking = async (order) => {
+    const code = window.prompt(
+      `Código de seguimiento que te dio ${order.shipping_carrier === "andreani" ? "Andreani" : "el correo"} para el pedido #${order.order_number}:`,
+      order.shipping_tracking_code || "",
+    );
+    if (code === null) return;
+    try {
+      await api.patch(`/admin/orders/${order.id}/tracking`, {
+        carrier: order.shipping_carrier || "correo_argentino",
+        tracking_code: code.trim(),
+      });
+      loadOrders(filterStatus);
+    } catch (err) {
+      alert(err.response?.data?.message || "No se pudo guardar el seguimiento");
+    }
+  };
+
   const printOrderTicket = (order) => {
     const win = window.open("", "_blank", "width=380,height=650");
     if (!win) return;
+    const e = escapeHtml;
 
     const itemsHtml = order.items
       .map(
         (i) => `
         <tr>
-          <td style="padding:4px 0;">${i.quantity}x ${i.product_name_snapshot} (${i.variant_label_snapshot})</td>
+          <td style="padding:4px 0;">${i.quantity}x ${e(i.product_name_snapshot)} (${e(i.variant_label_snapshot)})</td>
           <td style="text-align:right;padding:4px 0;">$${Number(i.subtotal).toLocaleString("es-AR")}</td>
         </tr>`,
       )
@@ -91,7 +110,7 @@ export default function Orders() {
     win.document.write(`
       <html>
         <head>
-          <title>Comanda #${order.order_number}</title>
+          <title>Comanda #${e(order.order_number)}</title>
           <style>
             body { font-family: monospace; width: 300px; margin: 0 auto; padding: 12px; font-size: 12px; color: #000; }
             h2 { margin: 0 0 4px; font-size: 16px; text-align: center; }
@@ -102,25 +121,25 @@ export default function Orders() {
         </head>
         <body>
           <h2>COMANDA DE PEDIDO</h2>
-          <p style="text-align:center;"><strong>#${order.order_number}</strong></p>
+          <p style="text-align:center;"><strong>#${e(order.order_number)}</strong></p>
           <p style="text-align:center;">${new Date(order.created_at).toLocaleString("es-AR")}</p>
           <hr/>
-          <p><strong>Cliente:</strong> ${order.customer_name}</p>
-          <p><strong>Tel:</strong> ${order.customer_phone}</p>
+          <p><strong>Cliente:</strong> ${e(order.customer_name)}</p>
+          <p><strong>Tel:</strong> ${e(order.customer_phone)}</p>
           <p><strong>Entrega:</strong> ${
             order.delivery_type === "delivery"
-              ? `Envío: ${order.shipping_address || ""}`
+              ? `Envío: ${e(order.shipping_address || "")}`
               : "Retiro en local"
           }</p>
-          ${order.shipping_tracking_code ? `<p><strong>Tracking:</strong> ${order.shipping_tracking_code}</p>` : ""}
-          ${order.shipping_notes ? `<p><strong>Notas:</strong> ${order.shipping_notes}</p>` : ""}
-          <p><strong>Pago:</strong> ${order.payment_method.toUpperCase()}</p>
+          ${order.shipping_tracking_code ? `<p><strong>Tracking:</strong> ${e(order.shipping_tracking_code)}</p>` : ""}
+          ${order.shipping_notes ? `<p><strong>Notas:</strong> ${e(order.shipping_notes)}</p>` : ""}
+          <p><strong>Pago:</strong> ${e(String(order.payment_method || "").toUpperCase())}</p>
           <hr/>
           <table>${itemsHtml}</table>
           <hr/>
           ${
             Number(order.discount_amount) > 0
-              ? `<p style="text-align:right;">Descuento (${order.coupon_code}): -$${Number(
+              ? `<p style="text-align:right;">Descuento (${e(order.coupon_code)}): -$${Number(
                   order.discount_amount,
                 ).toLocaleString("es-AR")}</p>`
               : ""
@@ -247,9 +266,24 @@ export default function Orders() {
                           <Truck className="w-3.5 h-3.5" />
                           {isBusy
                             ? "Generando..."
-                            : order.shipping_tracking_code
+                            : order.shipping_carrier
                               ? "Reimprimir Etiqueta"
                               : "Etiqueta Envío"}
+                        </button>
+                      )}
+
+                    {order.delivery_type === "delivery" &&
+                      order.shipping_carrier &&
+                      order.status !== "cancelled" && (
+                        <button
+                          type="button"
+                          onClick={() => handleSetTracking(order)}
+                          title="Cargar el código de seguimiento real del transportista"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          {order.shipping_tracking_code
+                            ? "Editar seguimiento"
+                            : "Cargar seguimiento"}
                         </button>
                       )}
 
@@ -264,6 +298,12 @@ export default function Orders() {
 
                     <select
                       value={order.status}
+                      disabled={order.status === "cancelled"}
+                      title={
+                        order.status === "cancelled"
+                          ? "Los pedidos cancelados no se reactivan (el stock ya se devolvió)"
+                          : undefined
+                      }
                       onChange={(e) =>
                         handleStatusChange(order.id, e.target.value)
                       }
@@ -274,7 +314,9 @@ export default function Orders() {
                       <option value="preparing">En Preparación</option>
                       <option value="completed">Entregado</option>
                       <option value="cancelled">
-                        Cancelado (devolver stock)
+                        {order.status === "cancelled"
+                          ? "Cancelado"
+                          : "Cancelado (devolver stock)"}
                       </option>
                     </select>
                   </div>

@@ -2,6 +2,9 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const pool = require("../config/db.js");
 
+// Hash de una cadena aleatoria, solo para igualar tiempos de respuesta.
+const DUMMY_HASH = bcrypt.hashSync(require("crypto").randomBytes(16).toString("hex"), 10);
+
 const AuthController = {
   login: async (req, res, next) => {
     try {
@@ -16,30 +19,25 @@ const AuthController = {
         [email],
       );
 
-      if (rows.length === 0) {
+      // Misma respuesta y mismo costo de bcrypt exista o no el usuario,
+      // para no revelar qué emails están registrados.
+      const user = rows[0];
+      const isValidPassword = await bcrypt.compare(
+        password,
+        user ? user.password_hash : DUMMY_HASH,
+      );
+
+      if (!user || !isValidPassword) {
         return res.status(401).json({
           success: false,
           message: "Credenciales incorrectas",
         });
       }
-
-      const user = rows[0];
 
       if (!user.is_active) {
         return res.status(403).json({
           success: false,
           message: "Usuario deshabilitado",
-        });
-      }
-
-      const isValidPassword = await bcrypt.compare(
-        password,
-        user.password_hash,
-      );
-      if (!isValidPassword) {
-        return res.status(401).json({
-          success: false,
-          message: "Credenciales incorrectas",
         });
       }
 

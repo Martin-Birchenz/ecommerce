@@ -1,0 +1,80 @@
+/**
+ * Lista ordenada de migraciones. Cada paso tiene:
+ *  - description: qué hace, en castellano
+ *  - check(helpers): devuelve true si ya está aplicado
+ *  - sql: sentencia(s) a ejecutar si no lo está
+ *
+ * Todas son aditivas: agregan columnas, índices o valores de enum.
+ */
+
+const addColumn = (table, column, definition, extraSql = []) => ({
+  description: `Agregar ${table}.${column}`,
+  check: ({ columnExists }) => columnExists(table, column),
+  sql: [`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`, ...extraSql],
+});
+
+const addIndex = (table, index, columns) => ({
+  description: `Crear índice ${index} en ${table}`,
+  check: ({ indexExists }) => indexExists(table, index),
+  sql: `CREATE INDEX \`${index}\` ON \`${table}\` (${columns})`,
+});
+
+const MIGRATIONS = [
+  {
+    id: "001_columnas_de_envio",
+    steps: [
+      // Estas columnas ya existen en producción (las creaba ensureShippingSchema
+      // en tiempo de ejecución). Se incluyen para instalaciones nuevas.
+      addColumn("store_settings", "origin_postal_code", "VARCHAR(16) NULL"),
+      addColumn("store_settings", "andreani_enabled", "TINYINT(1) NOT NULL DEFAULT 0"),
+      addColumn("store_settings", "andreani_user", "VARCHAR(120) NULL"),
+      addColumn("store_settings", "andreani_password", "VARCHAR(180) NULL"),
+      addColumn("store_settings", "andreani_contract", "VARCHAR(80) NULL"),
+      addColumn("store_settings", "correo_enabled", "TINYINT(1) NOT NULL DEFAULT 0"),
+      addColumn("store_settings", "correo_api_key", "VARCHAR(255) NULL"),
+      addColumn("store_settings", "correo_agreement", "VARCHAR(80) NULL"),
+      addColumn("orders", "shipping_carrier", "VARCHAR(40) NULL"),
+      addColumn("orders", "shipping_tracking_code", "VARCHAR(100) NULL"),
+      addColumn("orders", "shipping_label_url", "TEXT NULL"),
+    ],
+  },
+  {
+    id: "002_medios_de_pago_y_datos_de_contacto",
+    steps: [
+      // Interruptores de medios de pago que el panel ya mostraba pero no se guardaban.
+      // Valor inicial deducido de los datos ya cargados, para no cambiar lo que ve el cliente.
+      addColumn("store_settings", "transfer_enabled", "TINYINT(1) NOT NULL DEFAULT 0", [
+        "UPDATE store_settings SET transfer_enabled = 1 WHERE (bank_alias IS NOT NULL AND bank_alias <> '') OR (bank_cbu IS NOT NULL AND bank_cbu <> '')",
+      ]),
+      addColumn("store_settings", "mp_enabled", "TINYINT(1) NOT NULL DEFAULT 0", [
+        "UPDATE store_settings SET mp_enabled = 1 WHERE mp_access_token IS NOT NULL AND mp_access_token <> ''",
+      ]),
+      addColumn("store_settings", "cash_pickup_enabled", "TINYINT(1) NOT NULL DEFAULT 1"),
+      addColumn("store_settings", "instagram_url", "VARCHAR(255) NULL"),
+      addColumn("store_settings", "business_hours", "VARCHAR(255) NULL"),
+      {
+        description: "Agregar 'cash_pickup' al enum orders.payment_method (sin quitar valores)",
+        check: async ({ enumValues }) =>
+          (await enumValues("orders", "payment_method")).includes("cash_pickup"),
+        sql: "ALTER TABLE orders MODIFY payment_method ENUM('whatsapp','transfer','mercadopago','cash_pickup') NOT NULL DEFAULT 'whatsapp'",
+      },
+    ],
+  },
+  {
+    id: "003_indices_de_consulta",
+    steps: [
+      addIndex("product_variants", "idx_variants_store_product", "store_id, product_id"),
+      addIndex("product_images", "idx_images_store_product", "store_id, product_id"),
+    ],
+  },
+];
+
+/** Columnas que el código necesita para funcionar. Se verifican al arrancar. */
+const REQUIRED_COLUMNS = MIGRATIONS.flatMap((m) =>
+  m.steps
+    .map((s) => /^Agregar (\w+)\.(\w+)$/.exec(s.description))
+    .filter(Boolean)
+    .map(([, table, column]) => ({ table, column })),
+);
+
+module.exports = { MIGRATIONS, REQUIRED_COLUMNS };
