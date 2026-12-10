@@ -388,7 +388,8 @@ export default function SuperAdminDashboard() {
                       setForm({ ...form, admin_password: e.target.value })
                     }
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white outline-none focus:border-emerald-400"
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 10 caracteres"
+                    minLength={10}
                   />
                 </div>
               </div>
