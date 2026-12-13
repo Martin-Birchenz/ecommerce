@@ -7,6 +7,8 @@ const {
 const { validate } = require("../middlewares/validate.middleware.js");
 const { createProductSchema } = require("../schemas/product.schema.js");
 const { upload } = require("../config/cloudinary.js");
+const TeamController = require("../controllers/team.controller.js");
+const ReportsController = require("../controllers/reports.controller.js");
 const ProductController = require("../controllers/product.controller.js");
 const { updateOrderStatusSchema } = require("../schemas/order.schema.js");
 const OrderController = require("../controllers/order.controller.js");
@@ -23,6 +25,9 @@ router.post(
   ProductController.createProduct,
 );
 router.post("/products/bulk-price", ProductController.bulkUpdatePrices);
+router.get("/products/export", ProductController.exportCatalog);
+router.post("/products/import", ProductController.importCatalog);
+router.post("/products/:id/duplicate", ProductController.duplicateProduct);
 router.post(
   "/products/upload",
   upload.array("images", 5),
@@ -62,6 +67,11 @@ router.post("/upload", upload.single("image"), (req, res) => {
     data: { url: req.file.path, public_id: req.file.filename },
   });
 });
+router.get("/reports", requireRole("store_admin"), ReportsController.summary);
+router.get("/reports/orders.csv", requireRole("store_admin"), ReportsController.exportOrders);
+router.get("/team", requireRole("store_admin"), TeamController.list);
+router.post("/team", requireRole("store_admin"), TeamController.create);
+router.patch("/team/:id", requireRole("store_admin"), TeamController.update);
 router.get("/categories", AdminStoreController.getCategories);
 router.post("/categories", AdminStoreController.createCategory);
 router.put(

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Mail, Lock, Loader2, ArrowRight } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 
@@ -11,6 +11,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.get("sesion") === "vencida";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -60,6 +62,12 @@ export default function Login() {
           <p className="text-sm text-fog mt-2">
             Usá el email y la contraseña de tu comercio.
           </p>
+
+          {sessionExpired && !error && (
+            <p role="status" className="mt-6 p-3 rounded-md bg-brand/10 border border-brand/30 text-sm">
+              Tu sesión se cerró. Ingresá de nuevo para continuar.
+            </p>
+          )}
 
           {error && (
             <div role="alert" className="mt-6 p-3 rounded-md bg-bad/10 border border-bad/30 text-bad text-sm">

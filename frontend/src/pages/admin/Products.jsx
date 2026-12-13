@@ -8,7 +8,12 @@ import {
   FolderPlus,
   Percent,
   Minus,
+  Search,
+  Download,
+  FileUp,
+  Copy,
 } from "lucide-react";
+import ImportCatalogDialog from "../../components/admin/ImportCatalogDialog.jsx";
 import { useSearchParams } from "react-router-dom";
 import api from "../../config/api.js";
 
@@ -63,6 +68,12 @@ export default function Products() {
 
   // Estado modal actualización masiva de precios
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const [listQuery, setListQuery] = useState("");
+  const [listCategory, setListCategory] = useState("all");
+  const [listState, setListState] = useState("all");
+  const [listPage, setListPage] = useState(1);
+  const [showImport, setShowImport] = useState(false);
+  const [listNotice, setListNotice] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkForm, setBulkForm] = useState({
     adjustment_type: "percentage",
@@ -250,6 +261,27 @@ export default function Products() {
     }
   };
 
+  const handleDuplicate = async (p) => {
+    try {
+      const res = await api.post(`/admin/products/${p.id}/duplicate`);
+      setListNotice(`Se creó "${res.data.data.name}". Quedó pausada y sin stock para que la revises.`);
+      setTimeout(() => setListNotice(""), 6000);
+      await loadAll();
+    } catch (err) {
+      setListNotice(err.response?.data?.message || "No se pudo duplicar el producto");
+    }
+  };
+
+  const handleExport = async () => {
+    const res = await api.get("/admin/products/export", { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `catalogo-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const openNewProduct = () => {
     setForm({
       ...emptyProductForm,
@@ -406,6 +438,20 @@ export default function Products() {
   const safeCategories = Array.isArray(categories) ? categories : [];
   const safeSubcategories = Array.isArray(subcategories) ? subcategories : [];
   const safeProducts = Array.isArray(products) ? products : [];
+  const normalized = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const term = normalized(listQuery.trim());
+  const filteredProducts = safeProducts.filter((p) => {
+    if (term && !normalized(`${p.name} ${p.category_name} ${p.subcategory_name || ""} ${(p.variants || []).map((v) => `${v.sku || ""} ${v.attribute_value}`).join(" ")}`).includes(term)) return false;
+    if (listCategory !== "all" && String(p.category_id) !== listCategory) return false;
+    if (listState === "active" && !p.is_active) return false;
+    if (listState === "paused" && p.is_active) return false;
+    if (listState === "low" && !(p.variants || []).some((v) => Number(v.stock) <= Number(v.min_stock_alert))) return false;
+    return true;
+  });
+  const PAGE_SIZE = 25;
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const currentPage = Math.min(listPage, totalPages);
+  const pagedProducts = filteredProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const filteredSubsForModal = safeSubcategories.filter(
     (s) => String(s.category_id) === String(form.category_id),
@@ -546,6 +592,44 @@ export default function Products() {
         )}
       </div>
 
+      {/* Barra de búsqueda, filtros y catálogo en Excel */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative flex-[1_1_260px]">
+          <span className="sr-only">Buscar productos</span>
+          <Search className="w-4 h-4 text-fog absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <input
+            type="search"
+            value={listQuery}
+            onChange={(e) => { setListQuery(e.target.value); setListPage(1); }}
+            placeholder="Buscar por nombre, categoría, SKU u opción"
+            className="w-full h-10 pl-9 pr-3 rounded-md border text-sm outline-none focus:border-brand"
+          />
+        </label>
+        <label className="sr-only" htmlFor="filter-cat">Categoría</label>
+        <select id="filter-cat" value={listCategory} onChange={(e) => { setListCategory(e.target.value); setListPage(1); }} className="h-10 px-3 rounded-md border text-sm">
+          <option value="all">Todas las categorías</option>
+          {safeCategories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="filter-state">Estado</label>
+        <select id="filter-state" value={listState} onChange={(e) => { setListState(e.target.value); setListPage(1); }} className="h-10 px-3 rounded-md border text-sm">
+          <option value="all">Todos</option>
+          <option value="active">Visibles</option>
+          <option value="paused">Pausados</option>
+          <option value="low">Stock bajo</option>
+        </select>
+        <span className="flex gap-2 ml-auto">
+          <button type="button" onClick={handleExport} className="inline-flex items-center gap-2 h-10 px-3 rounded-md border text-sm font-medium hover:bg-raised cursor-pointer">
+            <Download className="w-4 h-4" aria-hidden="true" /> Exportar
+          </button>
+          <button type="button" onClick={() => setShowImport(true)} className="inline-flex items-center gap-2 h-10 px-3 rounded-md border text-sm font-medium hover:bg-raised cursor-pointer">
+            <FileUp className="w-4 h-4" aria-hidden="true" /> Importar
+          </button>
+        </span>
+      </div>
+      <div role="status" aria-live="polite">
+        {listNotice && <p className="m-0 px-4 py-3 rounded-md bg-ok/10 border border-ok/30 text-ok text-sm">{listNotice}</p>}
+      </div>
+
       {/* Tabla de Productos */}
       {loading ? (
         <p className="text-sm text-fog">Cargando catálogo...</p>
@@ -565,7 +649,7 @@ export default function Products() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {safeProducts.map((p) => {
+              {pagedProducts.map((p) => {
                 const variants = Array.isArray(p.variants) ? p.variants : [];
                 const totalStock = variants.reduce(
                   (acc, v) => acc + Number(v.stock || 0),
@@ -669,27 +753,59 @@ export default function Products() {
                       <button
                         type="button"
                         onClick={() => openEditProduct(p)}
+                        aria-label={`Editar ${p.name}`}
                         className="p-2 text-mist hover:bg-raised rounded-lg"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Pencil className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicate(p)}
+                        aria-label={`Duplicar ${p.name}`}
+                        title="Duplicar (la copia queda pausada y sin stock)"
+                        className="p-2 text-mist hover:bg-raised rounded-lg"
+                      >
+                        <Copy className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </td>
                   </tr>
                 );
               })}
-              {safeProducts.length === 0 && (
+              {filteredProducts.length === 0 && (
                 <tr>
                   <td
                     colSpan="6"
                     className="px-4 py-8 text-center text-fog"
                   >
-                    Todavía no cargaste productos en este comercio.
+                    {safeProducts.length === 0
+                      ? "Todavía no cargaste productos. Podés crearlos uno por uno o importarlos desde Excel."
+                      : "Ningún producto coincide con la búsqueda o los filtros."}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav aria-label="Páginas de productos" className="flex items-center justify-between gap-3">
+          <button type="button" disabled={currentPage <= 1} onClick={() => setListPage(currentPage - 1)} className="h-10 px-3 rounded-md border text-sm disabled:opacity-40 cursor-pointer">Anterior</button>
+          <span className="text-sm text-fog">Página {currentPage} de {totalPages} · {filteredProducts.length} productos</span>
+          <button type="button" disabled={currentPage >= totalPages} onClick={() => setListPage(currentPage + 1)} className="h-10 px-3 rounded-md border text-sm disabled:opacity-40 cursor-pointer">Siguiente</button>
+        </nav>
+      )}
+
+      {showImport && (
+        <ImportCatalogDialog
+          onClose={() => setShowImport(false)}
+          onDone={(msg) => {
+            setShowImport(false);
+            setListNotice(msg);
+            setTimeout(() => setListNotice(""), 6000);
+            loadAll();
+          }}
+        />
       )}
 
       {/* Modal Actualización Masiva de Precios */}

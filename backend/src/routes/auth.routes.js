@@ -5,6 +5,7 @@ const { loginSchema } = require("../schemas/auth.schema.js");
 const AuthController = require("../controllers/auth.controller.js");
 
 const { rateLimit } = require("../utils/http.js");
+const { verifyToken } = require("../middlewares/auth.middleware.js");
 
 // 10 intentos cada 15 minutos por IP + email
 const loginLimiter = rateLimit({
@@ -16,5 +17,6 @@ const loginLimiter = rateLimit({
 });
 
 router.post("/login", loginLimiter, validate(loginSchema), AuthController.login);
+router.patch("/password", loginLimiter, verifyToken, AuthController.changePassword);
 
 module.exports = router;

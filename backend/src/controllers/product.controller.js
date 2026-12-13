@@ -1,4 +1,6 @@
+const crypto = require("crypto");
 const pool = require("../config/db.js");
+const CatalogIO = require("../services/catalog-io.service.js");
 const ProductRepository = require("../repositories/product.repository.js");
 
 const applyRounding = (value, rounding) => {
@@ -256,6 +258,79 @@ const ProductController = {
   },
 
   // 8. Admin: toggle rápido de visibilidad (is_active) o destacado (is_featured)
+  // Duplicar: copia datos, opciones (con stock 0) y fotos; queda pausado para revisarlo
+  duplicateProduct: async (req, res, next) => {
+    const connection = await pool.getConnection();
+    try {
+      const productId = Number(req.params.id);
+      await connection.beginTransaction();
+      const [[p]] = await connection.query(
+        "SELECT * FROM products WHERE id = ? AND store_id = ?",
+        [productId, req.storeId],
+      );
+      if (!p) {
+        await connection.rollback();
+        return res.status(404).json({ success: false, message: "Producto no encontrado" });
+      }
+      const name = `${p.name} (copia)`.slice(0, 180);
+      const slug = `${p.slug.replace(/-[a-z0-9]{4,6}$/, "")}-${crypto.randomBytes(3).toString("hex")}`.slice(0, 200);
+      const [r] = await connection.query(
+        `INSERT INTO products (store_id, category_id, subcategory_id, name, slug, description, base_price,
+                               compare_at_price, unit_type, min_step, is_featured, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        [req.storeId, p.category_id, p.subcategory_id, name, slug, p.description, p.base_price,
+          p.compare_at_price, p.unit_type, p.min_step],
+      );
+      const newId = r.insertId;
+      await connection.query(
+        `INSERT INTO product_variants (store_id, product_id, sku, attribute_name, attribute_value,
+                                       price_override, stock, min_stock_alert, is_active)
+         SELECT store_id, ?, NULL, attribute_name, attribute_value, price_override, 0, min_stock_alert, is_active
+         FROM product_variants WHERE product_id = ? AND store_id = ?`,
+        [newId, productId, req.storeId],
+      );
+      await connection.query(
+        `INSERT INTO product_images (store_id, product_id, image_url, public_id, is_primary, sort_order)
+         SELECT store_id, ?, image_url, public_id, is_primary, sort_order
+         FROM product_images WHERE product_id = ? AND store_id = ?`,
+        [newId, productId, req.storeId],
+      );
+      await connection.commit();
+      res.status(201).json({ success: true, data: { id: newId, name } });
+    } catch (error) {
+      await connection.rollback();
+      next(error);
+    } finally {
+      connection.release();
+    }
+  },
+
+  exportCatalog: async (req, res, next) => {
+    try {
+      const csv = await CatalogIO.exportCsv(req.storeId);
+      const date = new Date().toISOString().slice(0, 10);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="catalogo-${date}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  importCatalog: async (req, res, next) => {
+    try {
+      const csv = req.body?.csv;
+      if (typeof csv !== "string" || csv.trim() === "") {
+        return res.status(400).json({ success: false, message: "No se recibió el contenido del archivo" });
+      }
+      const dryRun = req.body?.dry_run !== false;
+      const result = await CatalogIO.importCsv(req.storeId, csv, { dryRun });
+      res.status(result.ok ? 200 : 422).json({ success: result.ok, data: result });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   toggleFlag: async (req, res, next) => {
     try {
       const { id } = req.params;

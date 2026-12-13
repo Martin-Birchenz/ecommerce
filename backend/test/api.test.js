@@ -61,15 +61,18 @@ const createStore = async (slug) => {
     "INSERT INTO categories (store_id, name, slug) VALUES (?, 'General', ?)",
     [s.insertId, `general-${slug}`],
   );
-  const token = jwt.sign(
-    { userId: 999999, storeId: s.insertId, role: "store_admin" },
-    process.env.JWT_SECRET,
+  // Usuarios reales: el middleware verifica en la base que existan y estén activos
+  const [owner] = await pool.query(
+    "INSERT INTO users (store_id, name, email, password_hash, role) VALUES (?, 'Dueño', ?, 'x', 'store_admin')",
+    [s.insertId, `owner-${slug}@test.com`],
   );
-  const staffToken = jwt.sign(
-    { userId: 999998, storeId: s.insertId, role: "staff" },
-    process.env.JWT_SECRET,
+  const [staff] = await pool.query(
+    "INSERT INTO users (store_id, name, email, password_hash, role) VALUES (?, 'Empleado', ?, 'x', 'staff')",
+    [s.insertId, `staff-${slug}@test.com`],
   );
-  return { id: s.insertId, slug, categoryId: c.insertId, token, staffToken };
+  const token = jwt.sign({ userId: owner.insertId, storeId: s.insertId, role: "store_admin" }, process.env.JWT_SECRET);
+  const staffToken = jwt.sign({ userId: staff.insertId, storeId: s.insertId, role: "staff" }, process.env.JWT_SECRET);
+  return { id: s.insertId, slug, categoryId: c.insertId, token, staffToken, ownerId: owner.insertId, staffId: staff.insertId };
 };
 
 before(async () => {
@@ -89,6 +92,7 @@ after(async () => {
     await pool.query("DELETE FROM products WHERE store_id = ?", [s.id]);
     await pool.query("DELETE FROM stores WHERE id = ?", [s.id]);
   }
+  if (ctx.suId) await pool.query("DELETE FROM users WHERE id = ?", [ctx.suId]);
   server?.close();
   await pool.end();
 });
@@ -451,7 +455,12 @@ test("cupón: alta, aplicación en el pedido y liberación al cancelar", async (
 });
 
 test("abonos: registrar pago extiende el vencimiento y reactiva la tienda", async () => {
-  const su = jwt.sign({ userId: 999997, storeId: null, role: "superadmin" }, process.env.JWT_SECRET);
+  const [suRow] = await pool.query(
+    "INSERT INTO users (store_id, name, email, password_hash, role) VALUES (NULL, 'SU test', ?, 'x', 'superadmin')",
+    [`su-${suffix}@test.com`],
+  );
+  ctx.suId = suRow.insertId;
+  const su = jwt.sign({ userId: suRow.insertId, storeId: null, role: "superadmin" }, process.env.JWT_SECRET);
   await pool.query("UPDATE stores SET plan_status = 'suspended', is_active = 0, paid_until = NULL WHERE id = ?", [ctx.b.id]);
 
   const blocked = await call("GET", `/public/${ctx.b.slug}/bootstrap`);
@@ -488,4 +497,140 @@ test("abonos: registrar pago extiende el vencimiento y reactiva la tienda", asyn
 test("los errores internos no exponen SQL", async () => {
   const res = await call("GET", "/admin/orders?status=%27", { token: ctx.a.token });
   assert.ok(res.status < 500 || !/SQL|column|syntax/i.test(res.body.message));
+});
+
+test("productos: duplicar copia opciones con stock 0 y queda pausado", async () => {
+  const res = await call("POST", `/admin/products/${ctx.a.productId}/duplicate`, { token: ctx.a.token });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const [[copy]] = await pool.query("SELECT name, is_active FROM products WHERE id = ?", [res.body.data.id]);
+  assert.equal(copy.name, "Malbec Reserva (copia)");
+  assert.equal(copy.is_active, 0);
+  const [vars] = await pool.query("SELECT stock FROM product_variants WHERE product_id = ?", [res.body.data.id]);
+  assert.equal(vars.length, 2);
+  assert.ok(vars.every((v) => Number(v.stock) === 0));
+  assert.equal((await call("POST", `/admin/products/${ctx.a.productId}/duplicate`, { token: ctx.b.token })).status, 404);
+});
+
+test("catálogo: exportar, vista previa sin guardar, importar y actualizar", async () => {
+  const exp = await fetch(`${base}/admin/products/export`, { headers: { authorization: `Bearer ${ctx.a.token}` } });
+  assert.equal(exp.status, 200);
+  const bytes = Buffer.from(await exp.arrayBuffer());
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], "BOM UTF-8 para que Excel lea los acentos");
+  const text = bytes.toString("utf8");
+  assert.ok(text.includes("nombre;categoria"), "separador ; para Excel en castellano");
+  assert.ok(text.includes("Malbec Reserva"));
+
+  const csv = [
+    "Nombre;Categoría;Precio;Unidad;Paso;Opción;Valor;Stock;Activo",
+    "Aceitunas negras;Almacén;3.200;unidad;;Tamaño;Frasco 300 g;12;si",
+    "Aceitunas negras;Almacén;3.200;unidad;;Tamaño;Frasco 500 g;5;si",
+    "Queso azul;Fiambrería;18.900,50;kg;0,1;Presentación;Horma;2,5;si",
+    "Malbec Reserva;General;11000;;;Tamaño;750 ml;40;si",
+  ].join("\n");
+
+  const preview = await call("POST", "/admin/products/import", { token: ctx.a.token, body: { csv } });
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.data.dryRun, true);
+  assert.equal(preview.body.data.summary.productos_nuevos, 2);
+  assert.equal(preview.body.data.summary.productos_actualizados, 1);
+  const [[{ n: before }]] = await pool.query("SELECT COUNT(*) AS n FROM products WHERE store_id = ? AND name = 'Queso azul'", [ctx.a.id]);
+  assert.equal(before, 0, "la vista previa no guarda nada");
+
+  const real = await call("POST", "/admin/products/import", { token: ctx.a.token, body: { csv, dry_run: false } });
+  assert.equal(real.status, 200);
+  const [[queso]] = await pool.query("SELECT base_price, unit_type, min_step FROM products WHERE store_id = ? AND name = 'Queso azul'", [ctx.a.id]);
+  assert.equal(Number(queso.base_price), 18900.5);
+  assert.equal(queso.unit_type, "kg");
+  assert.equal(Number(queso.min_step), 0.1);
+  const [[malbec]] = await pool.query(
+    "SELECT p.base_price, v.stock FROM products p JOIN product_variants v ON v.product_id = p.id WHERE p.id = ? AND v.attribute_value = '750 ml'",
+    [ctx.a.productId],
+  );
+  assert.equal(Number(malbec.base_price), 11000, "actualizó el precio del existente");
+  assert.equal(Number(malbec.stock), 40);
+
+  const bad = await call("POST", "/admin/products/import", {
+    token: ctx.a.token,
+    body: { csv: "nombre;categoria;precio\n;Almacén;100\nPan;Panadería;abc\nVino;Bebidas;100;;;" },
+  });
+  assert.equal(bad.status, 422);
+  assert.deepEqual(bad.body.data.errors.map((e) => e.fila), [2, 3]);
+});
+
+test("equipo: el dueño suma personal; el personal no ve equipo ni reportes", async () => {
+  const create = await call("POST", "/admin/team", {
+    token: ctx.a.token,
+    body: { name: "Caja", email: `caja-${suffix}@test.com`, password: "clave-larga-123", role: "staff" },
+  });
+  assert.equal(create.status, 201, JSON.stringify(create.body));
+  const dup = await call("POST", "/admin/team", {
+    token: ctx.a.token,
+    body: { name: "Caja", email: `caja-${suffix}@test.com`, password: "clave-larga-123" },
+  });
+  assert.equal(dup.status, 409);
+  assert.equal((await call("GET", "/admin/team", { token: ctx.a.staffToken })).status, 403);
+  assert.equal((await call("GET", "/admin/reports", { token: ctx.a.staffToken })).status, 403);
+  assert.equal((await call("GET", "/admin/orders", { token: ctx.a.staffToken })).status, 200, "el personal sí ve pedidos");
+  const self = await call("PATCH", `/admin/team/${ctx.a.ownerId}`, { token: ctx.a.token, body: { is_active: false } });
+  assert.equal(self.status, 400, "el dueño no se puede desactivar a sí mismo");
+  const other = await call("PATCH", `/admin/team/${ctx.b.staffId}`, { token: ctx.a.token, body: { is_active: false } });
+  assert.equal(other.status, 404, "no puede tocar usuarios de otra tienda");
+});
+
+test("sesiones: desactivar a alguien corta su sesión al instante", async () => {
+  assert.equal((await call("GET", "/admin/orders", { token: ctx.a.staffToken })).status, 200);
+  const off = await call("PATCH", `/admin/team/${ctx.a.staffId}`, { token: ctx.a.token, body: { is_active: false } });
+  assert.equal(off.status, 200);
+  assert.equal((await call("GET", "/admin/orders", { token: ctx.a.staffToken })).status, 401);
+  await call("PATCH", `/admin/team/${ctx.a.staffId}`, { token: ctx.a.token, body: { is_active: true } });
+  assert.equal((await call("GET", "/admin/orders", { token: ctx.a.staffToken })).status, 200);
+});
+
+test("sesiones: cambiar la contraseña invalida los tokens anteriores", async () => {
+  const bcrypt = require("bcryptjs");
+  await pool.query("UPDATE users SET password_hash = ? WHERE id = ?", [await bcrypt.hash("vieja-clave-123", 10), ctx.b.ownerId]);
+  const wrong = await call("PATCH", "/auth/password", { token: ctx.b.token, body: { current_password: "mal", new_password: "nueva-clave-456" } });
+  assert.equal(wrong.status, 400);
+  await new Promise((r) => setTimeout(r, 1100)); // el token viejo tiene que ser de un segundo anterior
+  const ok = await call("PATCH", "/auth/password", { token: ctx.b.token, body: { current_password: "vieja-clave-123", new_password: "nueva-clave-456" } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await call("GET", "/admin/orders", { token: ctx.b.token })).status, 401, "el token viejo ya no sirve");
+  assert.equal((await call("GET", "/admin/orders", { token: ok.body.data.token })).status, 200, "el nuevo sí");
+  ctx.b.token = ok.body.data.token;
+});
+
+test("un token con rol o tienda alterados se rechaza", async () => {
+  const forged = jwt.sign({ userId: ctx.a.staffId, storeId: ctx.a.id, role: "store_admin" }, process.env.JWT_SECRET);
+  assert.equal((await call("GET", "/admin/team", { token: forged })).status, 401);
+  const otherStore = jwt.sign({ userId: ctx.a.ownerId, storeId: ctx.b.id, role: "store_admin" }, process.env.JWT_SECRET);
+  assert.equal((await call("GET", "/admin/orders", { token: otherStore })).status, 401);
+});
+
+test("reportes: totales, productos y clientes del período", async () => {
+  const res = await call("GET", "/admin/reports?days=30", { token: ctx.a.token });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const d = res.body.data;
+  const [[real]] = await pool.query(
+    "SELECT COUNT(*) AS n, SUM(total_amount) AS t FROM orders WHERE store_id = ? AND status <> 'cancelled'",
+    [ctx.a.id],
+  );
+  assert.equal(d.totals.orders, Number(real.n));
+  assert.equal(d.totals.revenue, Number(real.t));
+  assert.ok(d.top_products.length >= 1);
+  assert.ok(d.top_customers.length >= 1);
+  assert.equal(d.by_payment.reduce((a, r) => a + r.orders, 0), d.totals.orders);
+  const csv = await fetch(`${base}/admin/reports/orders.csv?days=30`, { headers: { authorization: `Bearer ${ctx.a.token}` } });
+  assert.equal(csv.status, 200);
+  assert.ok((await csv.text()).includes("Pedido;Fecha;Estado"));
+});
+
+test("subir un archivo que no es imagen se rechaza antes de llegar a Cloudinary", async () => {
+  const form = new FormData();
+  form.append("image", new Blob(["<svg onload=alert(1)>"], { type: "image/png" }), "foto.png");
+  const res = await fetch(`${base}/admin/upload`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${ctx.a.token}` },
+    body: form,
+  });
+  assert.equal(res.status, 400);
 });

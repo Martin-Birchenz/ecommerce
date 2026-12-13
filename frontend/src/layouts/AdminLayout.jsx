@@ -10,15 +10,21 @@ import {
   ShieldAlert,
   ArrowLeft,
   Plus,
+  BarChart3,
+  Users,
+  UserCircle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 
+// ownerOnly: el personal (staff) no lo ve; el servidor igual lo bloquea
 const navItems = [
   { to: "/admin/dashboard", label: "Inicio", icon: LayoutDashboard },
   { to: "/admin/orders", label: "Pedidos", icon: ShoppingCart },
   { to: "/admin/products", label: "Productos y stock", icon: Package },
   { to: "/admin/coupons", label: "Cupones", icon: Tag },
-  { to: "/admin/design", label: "Diseño y cobros", icon: Palette },
+  { to: "/admin/reports", label: "Reportes", icon: BarChart3, ownerOnly: true },
+  { to: "/admin/design", label: "Diseño y cobros", icon: Palette, ownerOnly: true },
+  { to: "/admin/team", label: "Equipo", icon: Users, ownerOnly: true },
 ];
 
 const initials = (name = "") =>
@@ -91,7 +97,7 @@ export default function AdminLayout() {
             aria-label="Secciones del panel"
             className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-visible flex-1"
           >
-            {navItems.map((item) => {
+            {navItems.filter((item) => !item.ownerOnly || safeUser.role !== "staff").map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -124,6 +130,13 @@ export default function AdminLayout() {
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </a>
             )}
+            <NavLink
+              to="/admin/account"
+              className="flex items-center gap-3 h-10 px-3 rounded-md text-sm font-medium text-mist hover:bg-panel hover:text-snow"
+            >
+              <UserCircle className="w-4 h-4" aria-hidden="true" />
+              Mi cuenta
+            </NavLink>
             <button
               type="button"
               onClick={handleLogout}

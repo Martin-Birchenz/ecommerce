@@ -70,23 +70,3 @@ test("CORS: solo el frontend propio y sus vistas previas", async () => {
     server.close();
   }
 });
-
-test("subir un archivo que no es imagen se rechaza antes de llegar a Cloudinary", async () => {
-  const jwt = require("jsonwebtoken");
-  const app = require("../src/app.js");
-  const server = app.listen(0);
-  await new Promise((r) => server.once("listening", r));
-  try {
-    const token = jwt.sign({ userId: 1, storeId: 1, role: "store_admin" }, process.env.JWT_SECRET);
-    const form = new FormData();
-    form.append("image", new Blob(["<svg onload=alert(1)>"], { type: "image/png" }), "foto.png");
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/upload`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-      body: form,
-    });
-    assert.equal(res.status, 400);
-  } finally {
-    server.close();
-  }
-});

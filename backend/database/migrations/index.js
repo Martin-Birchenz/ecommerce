@@ -144,6 +144,14 @@ const MIGRATIONS = [
       },
     ],
   },
+  {
+    id: "008_sesiones_y_equipo",
+    steps: [
+      // Los tokens emitidos antes de esta fecha dejan de valer (cambio de contraseña)
+      addColumn("users", "password_changed_at", "TIMESTAMP NULL"),
+      addColumn("users", "last_login_at", "TIMESTAMP NULL"),
+    ],
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */

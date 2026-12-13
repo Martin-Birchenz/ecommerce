@@ -9,6 +9,9 @@ import LandingPage from "./pages/LandingPage.jsx";
 import StoreHome from "./pages/storefront/StoreHome.jsx";
 import CheckoutReturn from "./pages/storefront/CheckoutReturn.jsx";
 import OrderTracking from "./pages/storefront/OrderTracking.jsx";
+import Reports from "./pages/admin/Reports.jsx";
+import Team from "./pages/admin/Team.jsx";
+import Account from "./pages/admin/Account.jsx";
 
 import AdminLogin from "./pages/admin/Login.jsx";
 import Dashboard from "./pages/admin/Dashboard.jsx";
@@ -33,7 +36,7 @@ function RequireStoreAdmin({ children }) {
   const token = localStorage.getItem("token") || auth?.token;
   const role = storedUser?.role || auth?.user?.role;
 
-  if (!token || (role !== "store_admin" && role !== "superadmin")) {
+  if (!token || !["store_admin", "staff", "superadmin"].includes(role)) {
     return <Navigate to="/admin/login" replace />;
   }
   return children;
@@ -91,6 +94,9 @@ export default function App() {
             <Route path="products" element={<Products />} />
             <Route path="orders" element={<Orders />} />
             <Route path="coupons" element={<CouponsManager />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="team" element={<Team />} />
+            <Route path="account" element={<Account />} />
           </Route>
 
           {/* 4. Consola Maestra del Dueño del SaaS (SuperAdmin) */}
