@@ -1,4 +1,5 @@
 const pool = require("../config/db.js");
+const { decryptFields, decryptSecret } = require("../utils/secrets.js");
 const crypto = require("crypto");
 const { MercadoPagoConfig, Preference, Payment } = require("mercadopago");
 const { httpError } = require("../utils/http.js");
@@ -372,7 +373,7 @@ const OrderService = {
       "SELECT mp_enabled, mp_access_token FROM store_settings WHERE store_id = ? LIMIT 1",
       [storeId],
     );
-    const settings = settingsRows[0];
+    const settings = decryptFields(settingsRows[0], ["mp_access_token"]);
     if (!settings?.mp_enabled || !settings?.mp_access_token) {
       const err = new Error(
         "El comercio no tiene configurado el token de Mercado Pago",
@@ -433,7 +434,7 @@ const OrderService = {
       if (settings.length === 0 || !settings[0].mp_access_token) return;
 
       const client = new MercadoPagoConfig({
-        accessToken: settings[0].mp_access_token,
+        accessToken: decryptSecret(settings[0].mp_access_token),
       });
       const paymentApi = new Payment(client);
       const paymentInfo = await paymentApi.get({ id: paymentId });

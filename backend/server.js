@@ -3,6 +3,7 @@ const app = require("./src/app.js");
 const pool = require("./src/config/db.js");
 const { REQUIRED_COLUMNS } = require("./database/migrations/index.js");
 const { run: runMigrations } = require("./database/migrate.js");
+const { encryptLegacySecrets, hasSecretsKey } = require("./src/utils/secrets.js");
 
 const PORT = process.env.PORT || 3000;
 
@@ -13,6 +14,12 @@ const checkEnvironment = () => {
       "❌ JWT_SECRET falta o es demasiado corto (mínimo 32 caracteres). " +
         "Generá uno con: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"",
     );
+    process.exit(1);
+  }
+  try {
+    hasSecretsKey();
+  } catch (e) {
+    console.error(`❌ ${e.message}`);
     process.exit(1);
   }
   for (const key of ["FRONTEND_URL", "BACKEND_URL"]) {
@@ -54,6 +61,19 @@ const startServer = async () => {
       await runMigrations({ log: (m) => console.log(`[migrate] ${m}`) });
     }
     if (!(await checkSchema())) process.exit(1);
+
+    if (hasSecretsKey()) {
+      await encryptLegacySecrets(pool);
+    } else {
+      console.warn(
+        "⚠️  SECRETS_KEY no está configurada: las credenciales de Mercado Pago, Andreani y Correo se guardan sin cifrar.",
+      );
+    }
+    if (process.env.DB_SSL === "true" && !process.env.DB_SSL_CA) {
+      console.warn(
+        "⚠️  DB_SSL_CA no está configurada: la conexión a MySQL está cifrada pero no verifica el certificado del servidor.",
+      );
+    }
 
     app.listen(PORT, () => {
       console.log(`🚀 API escuchando en el puerto ${PORT}`);

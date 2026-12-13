@@ -174,7 +174,11 @@ test("el panel nunca devuelve secretos y un guardado vacío no los borra", async
     body: { mp_access_token: "", hero_title: "Otro" },
   });
   const [rows] = await pool.query("SELECT mp_access_token FROM store_settings WHERE store_id = ?", [ctx.a.id]);
-  assert.equal(rows[0].mp_access_token, "APP_USR-secreto");
+  const { decryptSecret, hasSecretsKey } = require("../src/utils/secrets.js");
+  assert.equal(decryptSecret(rows[0].mp_access_token), "APP_USR-secreto");
+  if (hasSecretsKey()) {
+    assert.ok(rows[0].mp_access_token.startsWith("enc:v1:"), "con SECRETS_KEY se guarda cifrado");
+  }
 });
 
 test("el personal (staff) no accede a credenciales", async () => {

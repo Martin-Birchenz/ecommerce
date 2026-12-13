@@ -1,6 +1,7 @@
 const pool = require("../config/db.js");
 
 const { escapeHtml, httpError } = require("../utils/http.js");
+const { decryptFields } = require("../utils/secrets.js");
 
 // Antes se ejecutaban ALTER TABLE en cada request. Ahora el esquema se gestiona
 // con `npm run migrate` (database/migrate.js). Se conserva la función como no-op
@@ -148,7 +149,7 @@ const ShippingService = {
       throw err;
     }
 
-    const settings = rows[0];
+    const settings = decryptFields(rows[0], ["andreani_password", "correo_api_key"]);
     const baseFlat = Math.max(
       2500,
       Number(settings.flat_delivery_cost || 4500),

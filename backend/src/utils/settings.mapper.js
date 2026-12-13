@@ -6,6 +6,8 @@
  * distintos y los guardados fallaban con "Unknown column". Todo pasa por acá.
  */
 
+const { encryptSecret } = require("./secrets.js");
+
 const SECRET_FIELDS = ["mp_access_token", "andreani_password", "correo_api_key"];
 
 const badRequest = (message) =>
@@ -208,7 +210,10 @@ const fromAdminPayload = (body = {}) => {
     if (body[`clear_${field}`] === true) {
       settings[field] = null;
     } else if (has(field) && nullIfBlank(body[field]) !== null) {
-      settings[field] = String(body[field]).trim();
+      const plain = String(body[field]).trim();
+      if (plain.length > 300) throw badRequest(`${field} es demasiado largo`);
+      // Se guarda cifrado si el servidor tiene SECRETS_KEY
+      settings[field] = encryptSecret(plain);
     }
   }
 

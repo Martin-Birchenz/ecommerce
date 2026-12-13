@@ -56,6 +56,14 @@ const makeHelpers = (conn) => {
         ? match[1].split(",").map((v) => v.trim().replace(/^'|'$/g, ""))
         : [];
     },
+    columnLength: async (table, column) => {
+      const rows = await one(
+        `SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+        [table, column],
+      );
+      return rows.length ? Number(rows[0].len) : 0;
+    },
     wasApplied: async (key) =>
       (await one("SELECT 1 FROM schema_migrations WHERE id = ? LIMIT 1", [key]))
         .length > 0,

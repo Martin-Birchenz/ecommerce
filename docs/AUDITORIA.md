@@ -67,10 +67,11 @@ Esto coincide con los datos: 0 pedidos en toda la base, y "Vinoteca El Roble" ti
 
 ### Pendientes (requieren tu acción o decisión)
 - ✅ La cuenta `demo@tienda.com` usaba la contraseña publicada en el repo. Se elimina con el resto de las cuentas de prueba (§9), y el seed ya no tiene contraseñas fijas.
-- 🟠 `cloudinary` 1.x tiene una vulnerabilidad alta conocida (`npm audit`); `multer-storage-cloudinary` exige esa versión. Plan: reemplazarlo por subida directa con `cloudinary` 2.x (Bloque 3).
-- 🟠 CORS acepta cualquier subdominio `*.vercel.app`. Impacto bajo (el token viaja en header, no en cookie), pero conviene limitarlo a tus dominios.
+- ✅ `cloudinary` actualizado a 2.x y eliminado `multer-storage-cloudinary`. `npm audit`: 0 vulnerabilidades. Las imágenes se validan por su firma real antes de subirse.
+- ✅ CORS limitado a `FRONTEND_URL`, sus vistas previas de Vercel y `ALLOWED_ORIGINS`.
 - 🟠 Tokens del panel en `localStorage` (7 días). Mitigado al eliminar el XSS; a mediano plazo, cookie `httpOnly` + refresh token.
-- 🟡 Credenciales de terceros guardadas en texto plano en la base. Plan: cifrado en reposo con una clave de entorno (AES-256-GCM).
+- ✅ Credenciales de terceros cifradas en reposo (AES-256-GCM, `SECRETS_KEY`); las existentes se cifran al arrancar.
+- ✅ Conexión a MySQL con verificación de certificado si se configura `DB_SSL_CA`.
 - 🟡 Precio del ítem en el carrito se toma del momento en que se agregó; el servidor recalcula bien, pero el cliente puede ver un total distinto si el precio cambió.
 - 🟡 12 errores de ESLint preexistentes (patrones `setState` dentro de `useEffect`).
 

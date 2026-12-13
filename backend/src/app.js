@@ -27,8 +27,18 @@ const allowedOrigins = [
   "http://localhost:3000",
   process.env.FRONTEND_URL,
 ]
+  .concat((process.env.ALLOWED_ORIGINS || "").split(","))
   .filter(Boolean)
-  .map((url) => url.trim().replace(/\/$/, ""));
+  .map((url) => url.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+// Antes se aceptaba cualquier *.vercel.app (también sitios de terceros).
+// Ahora solo las vistas previas del MISMO proyecto que FRONTEND_URL:
+// https://mi-proyecto.vercel.app  →  https://mi-proyecto-<lo-que-sea>.vercel.app
+const previewPatterns = allowedOrigins
+  .map((o) => /^https:\/\/([a-z0-9-]+)\.vercel\.app$/i.exec(o))
+  .filter(Boolean)
+  .map(([, project]) => new RegExp(`^https:\\/\\/${project}-[a-z0-9-]+\\.vercel\\.app$`, "i"));
 
 app.use(
   cors({
@@ -36,7 +46,8 @@ app.use(
       if (!origin) return callback(null, true);
 
       const isAllowed =
-        allowedOrigins.includes(origin) || origin.endsWith(".vercel.app");
+        allowedOrigins.includes(origin) ||
+        previewPatterns.some((re) => re.test(origin));
 
       if (isAllowed) {
         return callback(null, true);

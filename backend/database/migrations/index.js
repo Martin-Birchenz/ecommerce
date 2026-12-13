@@ -124,6 +124,15 @@ const MIGRATIONS = [
       },
     ],
   },
+  {
+    id: "006_columnas_para_credenciales_cifradas",
+    // Ensanchar un VARCHAR no pierde datos. El texto cifrado ocupa más que el original.
+    steps: ["mp_access_token", "andreani_password", "correo_api_key"].map((col) => ({
+      description: `Ensanchar store_settings.${col} a 512 caracteres`,
+      check: async ({ columnLength }) => (await columnLength("store_settings", col)) >= 512,
+      sql: `ALTER TABLE store_settings MODIFY \`${col}\` VARCHAR(512) COLLATE utf8mb4_unicode_ci NULL`,
+    })),
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */
