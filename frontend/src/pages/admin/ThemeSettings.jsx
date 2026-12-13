@@ -36,7 +36,7 @@ export default function ThemeSettings() {
           correo_agreement: s.correo_agreement || "",
         });
 
-        let parsedZones = [];
+        let parsedZones;
         try {
           parsedZones =
             typeof s.shipping_zones === "string"

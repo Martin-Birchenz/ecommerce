@@ -39,6 +39,7 @@ router.post(
   checkoutLimiter,
   OrderController.createMercadoPagoPreference,
 );
+router.get("/track/:token", couponLimiter, OrderController.trackPublicOrder);
 router.post("/coupons/validate", couponLimiter, CouponController.validatePublicCoupon);
 router.post("/shipping/quote", couponLimiter, OrderController.quotePublicShipping);
 

@@ -61,6 +61,44 @@ const OrderController = {
     }
   },
 
+  // Público: seguimiento de un pedido con su token privado
+  trackPublicOrder: async (req, res, next) => {
+    try {
+      const token = String(req.params.token || "");
+      if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) {
+        return res.status(404).json({ success: false, message: "No encontramos ese pedido" });
+      }
+      const [[order]] = await pool.query(
+        `SELECT id, order_number, status, payment_method, delivery_method, customer_name,
+                subtotal, discount_amount, coupon_code, shipping_cost, total_amount,
+                shipping_carrier, shipping_tracking_code, created_at, updated_at
+         FROM orders WHERE public_token = ? AND store_id = ? LIMIT 1`,
+        [token, req.storeId],
+      );
+      if (!order) {
+        return res.status(404).json({ success: false, message: "No encontramos ese pedido" });
+      }
+      const [items] = await pool.query(
+        `SELECT oi.product_name_snapshot, oi.variant_label_snapshot, oi.quantity, oi.unit_price, oi.subtotal, p.unit_type
+         FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+         WHERE oi.order_id = ?`,
+        [order.id],
+      );
+      const { id, customer_name: customerName, delivery_method: dm, ...rest } = order;
+      res.status(200).json({
+        success: true,
+        data: {
+          ...rest,
+          customer_first_name: String(customerName).split(" ")[0],
+          delivery_type: dm === "pickup" ? "pickup" : "delivery",
+          items,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   // Admin: listar pedidos con paginación, búsqueda y conteo por estado
   getAdminOrders: async (req, res, next) => {
     try {

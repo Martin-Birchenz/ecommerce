@@ -16,10 +16,13 @@ if (!process.env.TEST_DB_NAME) {
 }
 process.env.DB_NAME = process.env.TEST_DB_NAME;
 process.env.BACKEND_URL = process.env.BACKEND_URL || "http://localhost";
+process.env.MAIL_TRANSPORT = "memory";
+process.env.FRONTEND_URL = process.env.FRONTEND_URL || "https://tienda.test";
 
 const jwt = require("jsonwebtoken");
 const pool = require("../src/config/db.js");
 const app = require("../src/app.js");
+const MailService = require("../src/services/mail.service.js");
 
 let server;
 let base;
@@ -211,6 +214,44 @@ test("checkout completo: retiro + transferencia descuenta stock", async () => {
 
   const [[v]] = await pool.query("SELECT stock FROM product_variants WHERE id = ?", [ctx.a.variantId]);
   assert.equal(Number(v.stock), 3);
+});
+
+test("pedido nuevo: link de seguimiento, mail al comercio y al cliente", async () => {
+  MailService.outbox.length = 0;
+  await pool.query("UPDATE stores SET email = ? WHERE id = ?", [`dueno-${suffix}@test.com`, ctx.a.id]);
+  const res = await call("POST", `/public/${ctx.a.slug}/orders`, {
+    body: {
+      customer_name: "Marta <b>Ríos</b>",
+      customer_phone: "3434000011",
+      customer_email: "marta@test.com",
+      delivery_type: "pickup",
+      payment_method: "transfer",
+      items: [{ variant_id: ctx.a.variantId, quantity: 1 }],
+    },
+  });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const token = res.body.data.public_token;
+  assert.match(token, /^[A-Za-z0-9_-]{20,40}$/);
+
+  const track = await call("GET", `/public/${ctx.a.slug}/track/${token}`);
+  assert.equal(track.status, 200);
+  assert.equal(track.body.data.order_number, res.body.data.order_number);
+  assert.equal(track.body.data.items.length, 1);
+  assert.equal(track.body.data.customer_phone, undefined, "no expone el teléfono");
+  assert.equal(track.body.data.id, undefined);
+
+  assert.equal((await call("GET", `/public/${ctx.b.slug}/track/${token}`)).status, 404, "el token es de otra tienda");
+  assert.equal((await call("GET", `/public/${ctx.a.slug}/track/${"x".repeat(24)}`)).status, 404);
+
+  // Los mails se envían en segundo plano
+  for (let i = 0; i < 50 && MailService.outbox.length < 2; i += 1) await new Promise((r) => setTimeout(r, 20));
+  const toStore = MailService.outbox.find((m) => m.to.includes(`dueno-${suffix}@test.com`));
+  const toCustomer = MailService.outbox.find((m) => m.to.includes("marta@test.com"));
+  assert.ok(toStore, "aviso al comercio");
+  assert.ok(toStore.subject.includes(res.body.data.order_number));
+  assert.ok(!toStore.html.includes("<b>Ríos</b>"), "datos del cliente escapados");
+  assert.ok(toCustomer.html.includes(`/t/${ctx.a.slug}/pedido/${token}`), "el cliente recibe su link");
+  await call("PATCH", `/admin/orders/${res.body.data.id}/status`, { token: ctx.a.token, body: { status: "cancelled" } });
 });
 
 test("checkout con envío por zona y efectivo", async () => {

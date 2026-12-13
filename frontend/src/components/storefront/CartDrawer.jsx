@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   X,
   Trash2,
@@ -42,6 +43,7 @@ export default function CartDrawer() {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [deliveryChoice, setDeliveryType] = useState(null);
   const availableDelivery = [
     settings.pickup_enabled !== false && "pickup",
@@ -136,6 +138,7 @@ export default function CartDrawer() {
       const orderRes = await api.post(`/public/${slug}/orders`, {
         customer_name: customerName,
         customer_phone: customerPhone,
+        customer_email: customerEmail.trim() || null,
         delivery_type: deliveryType,
         shipping_zone_name:
           deliveryType === "delivery" && shippingZones.length > 0
@@ -203,8 +206,11 @@ export default function CartDrawer() {
         : "Efectivo al retirar"
     }`;
 
+    const trackLine = order.public_token
+      ? `\n\nSeguimiento: ${window.location.origin}/t/${slug}/pedido/${order.public_token}`
+      : "";
     const phone = (settings.whatsapp_number || "").replace(/\D/g, "");
-    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg + trackLine)}`;
   };
 
   return (
@@ -307,6 +313,15 @@ export default function CartDrawer() {
                   ? "Enviar Comprobante por WhatsApp"
                   : "Confirmar Pedido por WhatsApp"}
               </a>
+            )}
+            {confirmedOrder.public_token && (
+              <Link
+                to={`/t/${slug}/pedido/${confirmedOrder.public_token}`}
+                onClick={() => setIsOpen(false)}
+                className="w-full mt-3 py-3 px-4 rounded-xl border border-black/15 font-bold text-sm inline-flex items-center justify-center"
+              >
+                Seguir mi pedido
+              </Link>
             )}
           </div>
         ) : items.length === 0 ? (
@@ -453,6 +468,15 @@ export default function CartDrawer() {
                 placeholder="WhatsApp / Teléfono (ej: 3435123456) *"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
+                className="w-full px-3 py-2 border rounded-lg text-sm"
+              />
+              <input
+                type="email"
+                autoComplete="email"
+                aria-label="Email (opcional)"
+                placeholder="Email (opcional, para recibir el seguimiento)"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
                 className="w-full px-3 py-2 border rounded-lg text-sm"
               />
             </div>

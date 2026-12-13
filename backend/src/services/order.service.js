@@ -1,5 +1,6 @@
 const pool = require("../config/db.js");
 const { decryptFields, decryptSecret } = require("../utils/secrets.js");
+const MailService = require("./mail.service.js");
 const crypto = require("crypto");
 const { MercadoPagoConfig, Preference, Payment } = require("mercadopago");
 const { httpError } = require("../utils/http.js");
@@ -279,6 +280,8 @@ const OrderService = {
       // 5. Insertar cabecera del pedido (reintenta si el número aleatorio colisiona)
       let orderNumber;
       let orderResult;
+      // Token privado para el link de seguimiento del cliente (no adivinable)
+      const publicToken = crypto.randomBytes(18).toString("base64url");
       for (let attempt = 0; attempt < 3; attempt += 1) {
         orderNumber = generateOrderNumber();
         try {
@@ -286,8 +289,8 @@ const OrderService = {
         `INSERT INTO orders
           (store_id, order_number, customer_name, customer_phone, customer_email,
            delivery_method, delivery_address, customer_notes, payment_method, coupon_code,
-           status, subtotal, discount_amount, shipping_cost, total_amount)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+           status, subtotal, discount_amount, shipping_cost, total_amount, public_token)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
         [
           storeId,
           orderNumber,
@@ -305,6 +308,7 @@ const OrderService = {
           discountAmount,
           shippingCost,
           totalAmount,
+          publicToken,
         ],
           );
           break;
@@ -335,9 +339,17 @@ const OrderService = {
 
       await connection.commit();
 
+      // Aviso al comercio por mail, sin demorar ni arriesgar la compra del cliente
+      setImmediate(() => {
+        MailService.notifyNewOrder(storeId, orderId).catch((e) =>
+          console.error(`[mail] No se pudo avisar el pedido ${orderNumber}:`, e.message),
+        );
+      });
+
       return {
         id: orderId,
         order_number: orderNumber,
+        public_token: publicToken,
         status: "pending",
         subtotal,
         discount_amount: discountAmount,
@@ -410,9 +422,9 @@ const OrderService = {
         external_reference: `${storeId}:${order.id}`,
         notification_url: `${backendBase}/api/webhooks/mercadopago/${storeId}`,
         back_urls: {
-          success: `${frontendBase}/t/${slug}/checkout/success?order=${order.order_number}`,
-          failure: `${frontendBase}/t/${slug}/checkout/failure?order=${order.order_number}`,
-          pending: `${frontendBase}/t/${slug}/checkout/pending?order=${order.order_number}`,
+          success: `${frontendBase}/t/${slug}/checkout/success?order=${order.order_number}${order.public_token ? `&seguimiento=${order.public_token}` : ""}`,
+          failure: `${frontendBase}/t/${slug}/checkout/failure?order=${order.order_number}${order.public_token ? `&seguimiento=${order.public_token}` : ""}`,
+          pending: `${frontendBase}/t/${slug}/checkout/pending?order=${order.order_number}${order.public_token ? `&seguimiento=${order.public_token}` : ""}`,
         },
         auto_return: "approved",
       },

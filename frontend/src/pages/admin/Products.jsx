@@ -76,8 +76,8 @@ export default function Products() {
   // Estado de ajuste rápido de stock en mostrador
   const [updatingVariantId, setUpdatingVariantId] = useState(null);
 
+  // La carga inicial arranca con loading=true; las recargas reemplazan los datos sin parpadeo.
   const loadAll = async () => {
-    setLoading(true);
     try {
       const [prodRes, catRes, subRes] = await Promise.all([
         api.get("/admin/products"),
@@ -124,7 +124,10 @@ export default function Products() {
   };
 
   useEffect(() => {
+    // loadAll solo actualiza el estado después de await (asíncrono): falso positivo de la regla
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carga única al montar
   }, []);
 
   // "Nuevo producto" desde la barra superior del panel abre el formulario acá.

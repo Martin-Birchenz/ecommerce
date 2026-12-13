@@ -16,7 +16,7 @@ export default function CouponsManager() {
   };
 
   useEffect(() => {
-    loadCoupons();
+    api.get("/admin/coupons").then((res) => setCoupons(res.data.data));
   }, []);
 
   const handleCreate = async (e) => {

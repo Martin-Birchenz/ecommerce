@@ -8,6 +8,7 @@ import AdminLayout from "./layouts/AdminLayout.jsx";
 import LandingPage from "./pages/LandingPage.jsx";
 import StoreHome from "./pages/storefront/StoreHome.jsx";
 import CheckoutReturn from "./pages/storefront/CheckoutReturn.jsx";
+import OrderTracking from "./pages/storefront/OrderTracking.jsx";
 
 import AdminLogin from "./pages/admin/Login.jsx";
 import Dashboard from "./pages/admin/Dashboard.jsx";
@@ -69,6 +70,7 @@ export default function App() {
           >
             <Route index element={<StoreHome />} />
             <Route path="checkout/:status" element={<CheckoutReturn />} />
+            <Route path="pedido/:token" element={<OrderTracking />} />
           </Route>
 
           {/* 2. Login Unificado (Comercio + SuperAdmin) */}

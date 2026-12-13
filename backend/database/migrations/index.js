@@ -133,6 +133,17 @@ const MIGRATIONS = [
       sql: `ALTER TABLE store_settings MODIFY \`${col}\` VARCHAR(512) COLLATE utf8mb4_unicode_ci NULL`,
     })),
   },
+  {
+    id: "007_link_de_seguimiento",
+    steps: [
+      addColumn("orders", "public_token", "VARCHAR(40) NULL"),
+      {
+        description: "Índice único para orders.public_token",
+        check: ({ indexExists }) => indexExists("orders", "uq_orders_public_token"),
+        sql: "CREATE UNIQUE INDEX uq_orders_public_token ON orders (public_token)",
+      },
+    ],
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */
