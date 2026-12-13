@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Palette,
@@ -31,6 +31,8 @@ const initials = (name = "") =>
 
 export default function AdminLayout() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const onProducts = pathname.startsWith("/admin/products");
   const { user, logout, stopImpersonation } = useAuth() || {};
 
   const safeUser = user || {};
@@ -146,6 +148,7 @@ export default function AdminLayout() {
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </a>
             )}
+            {!onProducts && (
             <button
               type="button"
               onClick={() => navigate("/admin/products?nuevo=1")}
@@ -154,6 +157,7 @@ export default function AdminLayout() {
               <Plus className="w-4 h-4" aria-hidden="true" />
               Nuevo producto
             </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}

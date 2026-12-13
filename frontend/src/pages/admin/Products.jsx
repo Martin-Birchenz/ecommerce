@@ -12,6 +12,12 @@ import {
 import { useSearchParams } from "react-router-dom";
 import api from "../../config/api.js";
 
+const UNIT_SHORT = { unidad: "u.", kg: "kg", "100g": "× 100 g", litro: "l", metro: "m", paquete: "paq." };
+const fmtStock = (n, unit) =>
+  `${Number(n).toLocaleString("es-AR", { maximumFractionDigits: 3 })} ${UNIT_SHORT[unit] || "u."}`;
+// Paso de los botones + / −: el mínimo de venta del producto (ej. 0,1 kg)
+const stepOf = (p) => Number(p.min_step) > 0 ? Number(p.min_step) : 1;
+
 const emptyProductForm = {
   id: null,
   category_id: "",
@@ -21,6 +27,8 @@ const emptyProductForm = {
   base_price: "",
   compare_at_price: "",
   unit_label: "Unidad",
+  unit_type: "unidad",
+  min_step: 1,
   is_featured: false,
   is_active: true,
   images: [],
@@ -125,6 +133,7 @@ export default function Products() {
   useEffect(() => {
     if (!wantsNew || loading) return;
     setSearchParams({}, { replace: true });
+    if (categories.length === 0) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setForm({ ...emptyProductForm, category_id: categories[0]?.id || "" });
     setShowModal(true);
@@ -256,6 +265,8 @@ export default function Products() {
       base_price: prod.base_price,
       compare_at_price: prod.compare_at_price ?? "",
       unit_label: prod.unit_label || "Unidad",
+      unit_type: prod.unit_type || "unidad",
+      min_step: Number(prod.min_step) || 1,
       is_featured: Boolean(prod.is_featured),
       is_active: Boolean(prod.is_active),
       images: Array.isArray(prod.images) ? prod.images : [],
@@ -352,6 +363,8 @@ export default function Products() {
             ? Number(form.compare_at_price)
             : null,
         unit_label: form.unit_label || "Unidad",
+        unit_type: form.unit_type || "unidad",
+        min_step: Number(form.min_step) > 0 ? Number(form.min_step) : 1,
         is_featured: Boolean(form.is_featured),
         is_active: Boolean(form.is_active),
         images: form.images.map((img, i) => ({
@@ -403,12 +416,11 @@ export default function Products() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Productos y Stock
-          </h1>
-          <p className="text-sm text-slate-500">
-            Administrá categorías, remarcación masiva, variantes e inventario
-            sincronizado con mostrador.
+          <h1 className="text-3xl font-bold tracking-tight">Productos y stock</h1>
+          <p className="mt-1 text-sm text-fog">
+            {safeCategories.length === 0
+              ? "Empezá creando una categoría: después vas a poder cargar productos en ella."
+              : "Usá + y − para descontar ventas de mostrador o sumar mercadería."}
           </p>
         </div>
 
@@ -417,24 +429,24 @@ export default function Products() {
             type="button"
             onClick={() => setShowBulkModal(true)}
             disabled={safeProducts.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-line bg-panel text-snow text-sm font-semibold hover:bg-raised disabled:opacity-40 cursor-pointer"
           >
-            <Percent className="w-4 h-4" /> Remarcar Precios
+            <Percent className="w-4 h-4" aria-hidden="true" /> Remarcar precios
           </button>
 
           <button
             type="button"
             onClick={openNewProduct}
             disabled={safeCategories.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand text-night text-sm font-semibold hover:bg-brand-strong disabled:opacity-40 cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Nuevo Producto
+            <Plus className="w-4 h-4" aria-hidden="true" /> Nuevo producto
           </button>
         </div>
       </div>
 
       {/* Gestor de Categorías y Subcategorías */}
-      <div className="bg-white border rounded-xl p-4 space-y-4">
+      <div className="bg-panel border rounded-xl p-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <form onSubmit={handleCreateCategory} className="flex gap-2">
             <input
@@ -446,7 +458,7 @@ export default function Products() {
             />
             <button
               type="submit"
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold inline-flex items-center gap-1"
+              className="px-3.5 py-2 bg-raised hover:bg-line rounded-lg text-xs font-bold inline-flex items-center gap-1"
             >
               <FolderPlus className="w-4 h-4" /> Categoría
             </button>
@@ -456,7 +468,7 @@ export default function Products() {
             <select
               value={newSubCatId}
               onChange={(e) => setNewSubCatId(e.target.value)}
-              className="px-3 py-2 border rounded-lg text-sm bg-white"
+              className="px-3 py-2 border rounded-lg text-sm bg-panel"
             >
               {safeCategories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -474,7 +486,7 @@ export default function Products() {
             <button
               type="submit"
               disabled={safeCategories.length === 0}
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold disabled:opacity-40"
+              className="px-3.5 py-2 bg-raised hover:bg-line rounded-lg text-xs font-bold disabled:opacity-40"
             >
               + Sub
             </button>
@@ -491,11 +503,11 @@ export default function Products() {
               return (
                 <div
                   key={cat.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border text-xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-raised border text-xs"
                 >
-                  <span className="font-bold text-slate-800">{cat.name}</span>
+                  <span className="font-bold text-snow">{cat.name}</span>
                   {childSubs.length > 0 && (
-                    <span className="text-slate-400">
+                    <span className="text-fog">
                       (
                       {childSubs.map((s, idx) => (
                         <span key={s.id}>
@@ -507,7 +519,7 @@ export default function Products() {
                               handleDeleteSubcategory(s.id, s.name)
                             }
                             title={`Eliminar ${s.name}`}
-                            className="ml-0.5 text-red-400 hover:text-red-600 font-bold"
+                            className="ml-0.5 text-bad hover:text-bad font-bold"
                           >
                             &times;
                           </button>
@@ -520,7 +532,7 @@ export default function Products() {
                     type="button"
                     onClick={() => handleDeleteCategory(cat.id, cat.name)}
                     title={`Eliminar categoría ${cat.name}`}
-                    className="ml-1 text-slate-400 hover:text-red-600"
+                    className="ml-1 text-fog hover:text-bad"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -533,11 +545,11 @@ export default function Products() {
 
       {/* Tabla de Productos */}
       {loading ? (
-        <p className="text-sm text-slate-500">Cargando catálogo...</p>
+        <p className="text-sm text-fog">Cargando catálogo...</p>
       ) : (
-        <div className="bg-white border rounded-xl overflow-x-auto">
+        <div className="bg-panel border rounded-xl overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
+            <thead className="bg-raised border-b text-xs uppercase text-fog">
               <tr>
                 <th className="px-4 py-3">Producto</th>
                 <th className="px-4 py-3">Categoría</th>
@@ -557,34 +569,40 @@ export default function Products() {
                   0,
                 );
                 return (
-                  <tr key={p.id} className="hover:bg-slate-50/60">
+                  <tr key={p.id} className="hover:bg-raised">
                     <td className="px-4 py-3 flex items-center gap-3">
-                      <img
-                        src={
-                          p.images?.[0]?.image_url ||
-                          "https://placehold.co/60x60?text=Img"
-                        }
-                        alt={p.name}
-                        className="w-10 h-10 rounded-lg object-cover border"
-                      />
+                      {p.images?.[0]?.image_url ? (
+                        <img
+                          src={p.images[0].image_url}
+                          alt=""
+                          className="w-10 h-10 rounded-md object-cover border shrink-0"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="w-10 h-10 rounded-md bg-raised border flex items-center justify-center font-display font-semibold text-fog shrink-0"
+                        >
+                          {p.name?.[0]?.toUpperCase()}
+                        </span>
+                      )}
                       <div>
-                        <p className="font-semibold text-slate-900">{p.name}</p>
-                        <p className="text-xs text-slate-400">{p.unit_label}</p>
+                        <p className="font-semibold text-snow">{p.name}</p>
+                        <p className="text-xs text-fog">{p.unit_label}</p>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
+                    <td className="px-4 py-3 text-xs text-mist">
                       {p.category_name}
                       {p.subcategory_name ? ` / ${p.subcategory_name}` : ""}
                     </td>
                     <td className="px-4 py-3">
                       {p.compare_at_price &&
                         Number(p.compare_at_price) > Number(p.base_price) && (
-                          <span className="block text-xs text-slate-400 line-through">
+                          <span className="block text-xs text-fog line-through">
                             $
                             {Number(p.compare_at_price).toLocaleString("es-AR")}
                           </span>
                         )}
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-snow">
                         ${Number(p.base_price).toLocaleString("es-AR")}
                       </span>
                     </td>
@@ -597,29 +615,31 @@ export default function Products() {
                               key={v.id}
                               className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border ${
                                 v.stock <= v.min_stock_alert
-                                  ? "bg-amber-50 border-amber-300 text-amber-900 font-semibold"
-                                  : "bg-slate-50 text-slate-700"
+                                  ? "bg-brand/10 border-brand/40 text-brand font-semibold"
+                                  : "bg-raised text-mist"
                               }`}
                             >
                               <span>{v.attribute_value}:</span>
                               <button
                                 type="button"
                                 disabled={isBusy || v.stock <= 0}
-                                onClick={() => handleQuickStockDelta(v.id, -1)}
-                                title="Descontar 1 unidad por venta en mostrador"
-                                className="w-5 h-5 rounded bg-white border hover:bg-slate-100 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                                onClick={() => handleQuickStockDelta(v.id, -stepOf(p))}
+                                aria-label={`Descontar ${stepOf(p)} de ${p.name} ${v.attribute_value}`}
+                                title="Descontar una venta de mostrador"
+                                className="w-5 h-5 rounded bg-panel border hover:bg-raised flex items-center justify-center disabled:opacity-40 cursor-pointer"
                               >
                                 <Minus className="w-3 h-3" />
                               </button>
-                              <strong className="min-w-[1.25rem] text-center">
-                                {v.stock}
+                              <strong className="min-w-[1.25rem] text-center tabular-nums">
+                                {Number(v.stock).toLocaleString("es-AR", { maximumFractionDigits: 3 })}
                               </strong>
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handleQuickStockDelta(v.id, 1)}
-                                title="Sumar 1 unidad de ingreso"
-                                className="w-5 h-5 rounded bg-white border hover:bg-slate-100 flex items-center justify-center disabled:opacity-40 cursor-pointer"
+                                onClick={() => handleQuickStockDelta(v.id, stepOf(p))}
+                                aria-label={`Sumar ${stepOf(p)} a ${p.name} ${v.attribute_value}`}
+                                title="Sumar ingreso de mercadería"
+                                className="w-5 h-5 rounded bg-panel border hover:bg-raised flex items-center justify-center disabled:opacity-40 cursor-pointer"
                               >
                                 <Plus className="w-3 h-3" />
                               </button>
@@ -627,16 +647,16 @@ export default function Products() {
                           );
                         })}
                       </div>
-                      <span className="text-[11px] text-slate-400 block mt-1">
-                        Total: {totalStock} u.
+                      <span className="text-[11px] text-fog block mt-1">
+                        Total: {fmtStock(totalStock, p.unit_type)}
                       </span>
                     </td>
                     <td className="px-4 py-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                           p.is_active
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-100 text-slate-500"
+                            ? "bg-ok/10 text-ok"
+                            : "bg-raised text-fog"
                         }`}
                       >
                         {p.is_active ? "Activo" : "Oculto"}
@@ -646,7 +666,7 @@ export default function Products() {
                       <button
                         type="button"
                         onClick={() => openEditProduct(p)}
-                        className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg"
+                        className="p-2 text-mist hover:bg-raised rounded-lg"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -658,7 +678,7 @@ export default function Products() {
                 <tr>
                   <td
                     colSpan="6"
-                    className="px-4 py-8 text-center text-slate-500"
+                    className="px-4 py-8 text-center text-fog"
                   >
                     Todavía no cargaste productos en este comercio.
                   </td>
@@ -671,19 +691,19 @@ export default function Products() {
 
       {/* Modal Actualización Masiva de Precios */}
       {showBulkModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <form
             onSubmit={handleBulkPriceSubmit}
-            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl"
+            className="bg-panel rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="font-bold text-lg text-slate-900">
+              <h2 className="font-bold text-lg text-snow">
                 Remarcación Masiva de Precios
               </h2>
               <button
                 type="button"
                 onClick={() => setShowBulkModal(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-fog hover:text-mist"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -702,7 +722,7 @@ export default function Products() {
                       adjustment_type: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-panel"
                 >
                   <option value="percentage">Porcentaje (%)</option>
                   <option value="fixed">Monto Fijo ($)</option>
@@ -748,7 +768,7 @@ export default function Products() {
                       subcategory_id: "",
                     })
                   }
-                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-panel"
                 >
                   <option value="">Todo el catálogo</option>
                   {safeCategories.map((c) => (
@@ -772,7 +792,7 @@ export default function Products() {
                       subcategory_id: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white disabled:opacity-50"
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-panel disabled:opacity-50"
                 >
                   <option value="">Todas las subcategorías</option>
                   {filteredSubsForBulk.map((s) => (
@@ -793,7 +813,7 @@ export default function Products() {
                 onChange={(e) =>
                   setBulkForm({ ...bulkForm, rounding: e.target.value })
                 }
-                className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                className="w-full px-3 py-2 border rounded-lg text-sm bg-panel"
               >
                 <option value="integer">Sin centavos (entero)</option>
                 <option value="10">Múltiplo de $10</option>
@@ -802,7 +822,7 @@ export default function Products() {
               </select>
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <label className="flex items-center gap-2 text-xs font-semibold text-mist">
               <input
                 type="checkbox"
                 checked={bulkForm.include_variants}
@@ -827,7 +847,7 @@ export default function Products() {
               <button
                 type="submit"
                 disabled={bulkSaving}
-                className="px-5 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold disabled:opacity-50"
+                className="px-5 py-2 bg-brand text-night rounded-lg text-xs font-bold disabled:opacity-50"
               >
                 {bulkSaving ? "Aplicando..." : "Aplicar Remarcación"}
               </button>
@@ -838,17 +858,17 @@ export default function Products() {
 
       {/* Modal Crear/Editar Producto */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleSaveProduct}
-            className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-panel rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b pb-3">
               <h2 className="font-bold text-lg">
                 {form.id ? "Editar Producto" : "Nuevo Producto"}
               </h2>
               <button type="button" onClick={() => setShowModal(false)}>
-                <X className="w-5 h-5 text-slate-500" />
+                <X className="w-5 h-5 text-fog" />
               </button>
             </div>
 
@@ -867,7 +887,7 @@ export default function Products() {
                       subcategory_id: "",
                     })
                   }
-                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-panel"
                 >
                   {safeCategories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -885,7 +905,7 @@ export default function Products() {
                   onChange={(e) =>
                     setForm({ ...form, subcategory_id: e.target.value })
                   }
-                  className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                  className="w-full px-3 py-2 border rounded-lg text-sm bg-panel"
                 >
                   <option value="">-- Ninguna --</option>
                   {filteredSubsForModal.map((s) => (
@@ -942,6 +962,52 @@ export default function Products() {
               </div>
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="unit-type" className="block text-xs font-semibold mb-1">
+                  Se vende por
+                </label>
+                <select
+                  id="unit-type"
+                  value={form.unit_type}
+                  onChange={(e) => {
+                    const unit = e.target.value;
+                    setForm({
+                      ...form,
+                      unit_type: unit,
+                      // Paso sugerido: 100 g para kilo y litro; 1 para el resto
+                      min_step: unit === "kg" || unit === "litro" ? 0.1 : 1,
+                    });
+                  }}
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                >
+                  <option value="unidad">Unidad</option>
+                  <option value="kg">Kilo</option>
+                  <option value="100g">Cada 100 g</option>
+                  <option value="litro">Litro</option>
+                  <option value="metro">Metro</option>
+                  <option value="paquete">Paquete</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="min-step" className="block text-xs font-semibold mb-1">
+                  Cantidad mínima / paso
+                </label>
+                <input
+                  id="min-step"
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  value={form.min_step}
+                  onChange={(e) => setForm({ ...form, min_step: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                />
+                <p className="mt-1 text-[11px] text-fog">
+                  {form.unit_type === "kg" ? "Ej.: 0,1 = el cliente compra de a 100 g" : "Ej.: 1 = de a una unidad"}
+                </p>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold mb-1">
                 Descripción
@@ -983,7 +1049,7 @@ export default function Products() {
                     </button>
                   </div>
                 ))}
-                <label className="cursor-pointer px-3 py-2 border border-dashed rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50">
+                <label className="cursor-pointer px-3 py-2 border border-dashed rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-raised">
                   <Upload className="w-4 h-4" />
                   {uploadingImg ? "Subiendo..." : "Subir Foto"}
                   <input
@@ -999,13 +1065,13 @@ export default function Products() {
             {/* Variantes Polimórficas */}
             <div className="border-t pt-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase text-slate-500">
+                <span className="text-xs font-bold uppercase text-fog">
                   Variantes y Stock (Talles / Pesos / Presentaciones)
                 </span>
                 <button
                   type="button"
                   onClick={addVariantRow}
-                  className="text-xs font-semibold text-blue-600 hover:underline"
+                  className="text-xs font-semibold text-brand hover:underline"
                 >
                   + Agregar variante
                 </button>
@@ -1055,7 +1121,7 @@ export default function Products() {
                   <button
                     type="button"
                     onClick={() => removeVariantRow(idx)}
-                    className="col-span-1 text-slate-400 hover:text-red-600 flex justify-center"
+                    className="col-span-1 text-fog hover:text-bad flex justify-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -1097,7 +1163,7 @@ export default function Products() {
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold disabled:opacity-50"
+                className="px-5 py-2 bg-brand text-night rounded-lg text-xs font-bold disabled:opacity-50"
               >
                 {saving ? "Guardando..." : "Guardar Producto"}
               </button>

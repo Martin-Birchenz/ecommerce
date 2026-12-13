@@ -62,3 +62,27 @@ h4,
 .font-heading {
   font-family: var(--font-heading);
 }
+
+/* Base del panel oscuro: bordes y campos de formulario. En @layer base para
+   que cualquier clase de utilidad puntual siga teniendo prioridad. */
+@layer base {
+  .panel-root *,
+  .panel-root ::before,
+  .panel-root ::after {
+    border-color: var(--color-line);
+  }
+  .panel-root input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+  .panel-root select,
+  .panel-root textarea {
+    background-color: var(--color-raised);
+    color: var(--color-snow);
+  }
+  .panel-root input::placeholder,
+  .panel-root textarea::placeholder {
+    color: var(--color-fog);
+  }
+  .panel-root input[type="checkbox"],
+  .panel-root input[type="radio"] {
+    accent-color: var(--color-brand);
+  }
+}
