@@ -16,7 +16,7 @@ export default function CouponsManager() {
   };
 
   useEffect(() => {
-    loadCoupons();
+    api.get("/admin/coupons").then((res) => setCoupons(res.data.data));
   }, []);
 
   const handleCreate = async (e) => {
@@ -47,10 +47,10 @@ export default function CouponsManager() {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Cupones y Promociones
+        <h1 className="text-3xl font-bold tracking-tight">
+          Cupones
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-fog">
           Creá códigos de descuento porcentual o monto fijo para campañas en
           redes.
         </p>
@@ -59,10 +59,10 @@ export default function CouponsManager() {
       {/* Formulario Nuevo Cupón */}
       <form
         onSubmit={handleCreate}
-        className="bg-white border rounded-xl p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+        className="bg-panel border rounded-xl p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-mist mb-1">
             Código *
           </label>
           <input
@@ -76,13 +76,13 @@ export default function CouponsManager() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-mist mb-1">
             Tipo
           </label>
           <select
             value={discountType}
             onChange={(e) => setDiscountType(e.target.value)}
-            className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+            className="w-full px-3 py-2 border rounded-lg text-sm bg-panel"
           >
             <option value="percentage">% Porcentaje</option>
             <option value="fixed">$ Monto Fijo</option>
@@ -90,7 +90,7 @@ export default function CouponsManager() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-mist mb-1">
             Valor *
           </label>
           <input
@@ -105,7 +105,7 @@ export default function CouponsManager() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">
+          <label className="block text-xs font-semibold text-mist mb-1">
             Compra Mínima ($)
           </label>
           <input
@@ -120,16 +120,16 @@ export default function CouponsManager() {
 
         <button
           type="submit"
-          className="py-2 px-4 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 inline-flex items-center justify-center gap-1.5"
+          className="py-2 px-4 rounded-lg bg-brand text-night text-sm font-semibold hover:bg-brand-strong inline-flex items-center justify-center gap-1.5"
         >
           <Plus className="w-4 h-4" /> Crear Cupón
         </button>
       </form>
 
       {/* Tabla de Cupones */}
-      <div className="bg-white border rounded-xl overflow-hidden">
+      <div className="bg-panel border rounded-xl overflow-hidden">
         <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
+          <thead className="bg-raised border-b text-xs uppercase text-fog">
             <tr>
               <th className="px-4 py-3">Código</th>
               <th className="px-4 py-3">Descuento</th>
@@ -141,18 +141,18 @@ export default function CouponsManager() {
           <tbody className="divide-y">
             {coupons.map((c) => (
               <tr key={c.id}>
-                <td className="px-4 py-3 font-bold text-slate-900 flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-slate-400" /> {c.code}
+                <td className="px-4 py-3 font-bold text-snow flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-fog" /> {c.code}
                 </td>
-                <td className="px-4 py-3 font-semibold text-emerald-700">
+                <td className="px-4 py-3 font-semibold text-ok">
                   {c.discount_type === "percentage"
                     ? `${Number(c.discount_value)}% OFF`
                     : `$${Number(c.discount_value).toLocaleString("es-AR")}`}
                 </td>
-                <td className="px-4 py-3 text-slate-600">
+                <td className="px-4 py-3 text-mist">
                   ${Number(c.min_order_amount).toLocaleString("es-AR")}
                 </td>
-                <td className="px-4 py-3 text-slate-600">
+                <td className="px-4 py-3 text-mist">
                   {c.used_count} {c.usage_limit ? `/ ${c.usage_limit}` : ""}
                 </td>
                 <td className="px-4 py-3 text-right">
@@ -161,8 +161,8 @@ export default function CouponsManager() {
                     onClick={() => handleToggle(c.id)}
                     className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                       c.is_active
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-slate-100 text-slate-500"
+                        ? "bg-ok/10 text-ok"
+                        : "bg-raised text-fog"
                     }`}
                   >
                     {c.is_active ? "Activo" : "Pausado"}
@@ -174,7 +174,7 @@ export default function CouponsManager() {
               <tr>
                 <td
                   colSpan="5"
-                  className="px-4 py-8 text-center text-slate-500"
+                  className="px-4 py-8 text-center text-fog"
                 >
                   Todavía no creaste cupones de descuento.
                 </td>

@@ -1,3 +1,16 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/t/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|Pinterest|SkypeUriPreview|Applebot).*"
+        }
+      ],
+      "destination": "https://ecommerce-z6at.onrender.com/api/public/:slug/share"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

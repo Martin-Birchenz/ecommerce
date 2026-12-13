@@ -1,175 +1,126 @@
-import { useState } from "react";
-import { ShoppingBag, Eye } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCart } from "../../context/CartContext.jsx";
+import { money, priceOf, unitLabel } from "../../utils/units.js";
 
 export default function ProductCard({ product, onOpenDetail }) {
   const { addItem } = useCart();
+  const variants = product.variants || [];
+  const available = variants.filter((v) => Number(v.stock) > 0);
+  const firstVariant = available[0] || variants[0];
+  const isOutOfStock = available.length === 0;
+  const hasOptions = variants.length > 1;
 
-  const initialVariant =
-    product.variants.find((v) => v.stock > 0) || product.variants[0];
-  const [selectedVariantId, setSelectedVariantId] = useState(
-    initialVariant?.id,
-  );
+  const prices = variants.map((v) => priceOf(product, v));
+  const minPrice = prices.length ? Math.min(...prices) : Number(product.base_price);
+  const variesInPrice = prices.length > 1 && Math.max(...prices) !== minPrice;
 
-  const activeVariant =
-    product.variants.find((v) => v.id === selectedVariantId) || initialVariant;
+  const comparePrice = product.compare_at_price ? Number(product.compare_at_price) : null;
+  const hasDiscount = comparePrice && comparePrice > minPrice;
+  const discountPercent = hasDiscount ? Math.round(((comparePrice - minPrice) / comparePrice) * 100) : 0;
+  const lowStock = !isOutOfStock && available.every((v) => Number(v.stock) <= Number(v.min_stock_alert || 0));
 
-  const displayPrice =
-    activeVariant?.price_override !== null &&
-    activeVariant?.price_override !== undefined
-      ? Number(activeVariant.price_override)
-      : Number(product.base_price);
-
-  const comparePrice = product.compare_at_price
-    ? Number(product.compare_at_price)
-    : null;
-  const hasDiscount = comparePrice && comparePrice > displayPrice;
-  const discountPercent = hasDiscount
-    ? Math.round(((comparePrice - displayPrice) / comparePrice) * 100)
-    : 0;
-
-  const isOutOfStock = !activeVariant || activeVariant.stock <= 0;
-  const primaryImage =
-    product.images?.[0]?.image_url ||
-    "https://placehold.co/500x500?text=Sin+Imagen";
+  const image = product.images?.[0]?.image_url;
 
   return (
-    <article className="bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col shadow-xs hover:shadow-md transition-shadow group">
-      {/* Imagen con trigger de detalle */}
-      <div
+    <article className="group flex flex-col">
+      <button
+        type="button"
         onClick={() => onOpenDetail?.(product)}
-        className="relative aspect-square bg-slate-100 overflow-hidden cursor-pointer"
+        aria-label={`Ver ${product.name}`}
+        className="relative block w-full aspect-[4/5] overflow-hidden rounded-sm cursor-pointer"
+        style={{ backgroundColor: "var(--color-surface, #F1F5F9)" }}
       >
-        <img
-          src={primaryImage}
-          alt={product.name}
-          loading="lazy"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-        />
+        {image ? (
+          <img
+            src={image}
+            alt=""
+            loading="lazy"
+            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center font-heading text-6xl font-bold opacity-15"
+          >
+            {product.name?.[0]?.toUpperCase()}
+          </span>
+        )}
 
-        {/* Badges superiores */}
-        <div className="absolute top-2.5 left-2.5 flex flex-col gap-1">
+        <span className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1">
           {hasDiscount && (
             <span
-              className="text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs"
-              style={{ backgroundColor: "var(--store-accent)" }}
+              className="px-2 py-0.5 rounded-sm text-[11px] font-bold text-white"
+              style={{ backgroundColor: "var(--color-accent, #10B981)" }}
             >
-              {discountPercent}% OFF
+              −{discountPercent}%
             </span>
           )}
-          {product.is_featured === 1 && !hasDiscount && (
-            <span
-              className="text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full shadow-xs"
-              style={{ backgroundColor: "var(--store-primary)" }}
-            >
-              Destacado
+          {product.price_tiers?.length > 0 && (
+            <span className="px-2 py-0.5 rounded-sm text-[11px] font-bold bg-white/90 text-black">
+              Mayorista −{Math.max(...product.price_tiers.map((t) => t.discount_pct))}%
             </span>
           )}
-        </div>
-
-        {/* Botón rápido de galería */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenDetail?.(product);
-          }}
-          title="Ver galería y descripción"
-          className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 text-slate-700 hover:text-slate-900 flex items-center justify-center shadow-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-        >
-          <Eye className="w-4 h-4" />
-        </button>
-
-        {isOutOfStock && (
-          <div className="absolute inset-0 bg-white/75 flex items-center justify-center">
-            <span className="bg-slate-900 text-white text-xs font-bold px-3 py-1 rounded-full">
-              Agotado
+          {lowStock && (
+            <span className="px-2 py-0.5 rounded-sm text-[11px] font-bold bg-white/90 text-[#7C2D12]">
+              Quedan pocos
             </span>
-          </div>
-        )}
-      </div>
-
-      {/* Contenido */}
-      <div className="p-4 flex-1 flex flex-col">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          {product.subcategory_name || product.category_name}
+          )}
         </span>
 
-        <h3
-          onClick={() => onOpenDetail?.(product)}
-          className="font-bold text-slate-900 text-sm sm:text-base mt-0.5 line-clamp-2 cursor-pointer hover:underline"
-        >
-          {product.name}
-        </h3>
-
-        {product.variants.length > 1 && (
-          <div className="mt-2.5">
-            <p className="text-[11px] text-slate-500 mb-1">
-              {activeVariant?.attribute_name || "Opción"}:
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {product.variants.map((v) => {
-                const selected = v.id === activeVariant?.id;
-                const disabled = v.stock <= 0;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setSelectedVariantId(v.id)}
-                    className={`px-2 py-0.5 text-xs rounded border transition ${
-                      disabled
-                        ? "bg-slate-50 text-slate-300 border-slate-200 line-through cursor-not-allowed"
-                        : selected
-                          ? "text-white border-transparent font-semibold"
-                          : "bg-white text-slate-700 border-slate-300 hover:border-slate-500"
-                    }`}
-                    style={
-                      selected && !disabled
-                        ? { backgroundColor: "var(--store-primary)" }
-                        : undefined
-                    }
-                  >
-                    {v.attribute_value}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        {isOutOfStock && (
+          <span className="absolute inset-0 bg-white/70 flex items-center justify-center">
+            <span className="px-3 py-1 rounded-sm bg-black text-white text-xs font-bold tracking-wide">
+              SIN STOCK
+            </span>
+          </span>
         )}
+      </button>
 
-        <div className="mt-auto pt-4 flex items-center justify-between gap-2">
-          <div>
-            {hasDiscount && (
-              <p className="text-xs text-slate-400 line-through leading-none">
-                ${comparePrice.toLocaleString("es-AR")}
-              </p>
-            )}
-            <span
-              className="text-lg font-extrabold"
-              style={{ color: "var(--store-primary)" }}
-            >
-              ${displayPrice.toLocaleString("es-AR")}
-            </span>
-            <span className="text-xs text-slate-400 ml-1">
-              /{product.unit_label}
-            </span>
-          </div>
-
+      <div className="pt-3 flex-1 flex flex-col gap-1">
+        <h3 className="font-heading text-[15px] font-semibold leading-snug line-clamp-2">
           <button
             type="button"
-            disabled={isOutOfStock}
-            onClick={() => addItem(product, activeVariant, 1)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white transition opacity-95 hover:opacity-100 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
-            style={
-              !isOutOfStock
-                ? { backgroundColor: "var(--store-primary)" }
-                : undefined
-            }
+            onClick={() => onOpenDetail?.(product)}
+            className="text-left hover:underline underline-offset-2 cursor-pointer"
           >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            {isOutOfStock ? "Sin stock" : "Agregar"}
+            {product.name}
           </button>
+        </h3>
+        <p className="m-0 text-sm">
+          {hasDiscount && (
+            <span className="mr-1.5 opacity-50 line-through tabular-nums">{money(comparePrice)}</span>
+          )}
+          <span className="font-bold tabular-nums">
+            {variesInPrice ? "desde " : ""}
+            {money(minPrice)}
+          </span>
+          <span className="opacity-60"> / {unitLabel(product.unit_type)}</span>
+        </p>
+
+        <div className="mt-auto pt-2">
+          {hasOptions ? (
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={() => onOpenDetail?.(product)}
+              className="w-full h-10 rounded-full border text-sm font-semibold transition hover:opacity-80 disabled:opacity-40 cursor-pointer"
+              style={{ borderColor: "currentColor" }}
+            >
+              Elegir {variants[0]?.attribute_name?.toLowerCase() || "opción"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={() => addItem(product, firstVariant)}
+              aria-label={`Agregar ${product.name} al pedido`}
+              className="w-full h-10 rounded-full text-sm font-bold text-white inline-flex items-center justify-center gap-1.5 transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              style={{ backgroundColor: "var(--color-primary, #111827)" }}
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Agregar
+            </button>
+          )}
         </div>
       </div>
     </article>

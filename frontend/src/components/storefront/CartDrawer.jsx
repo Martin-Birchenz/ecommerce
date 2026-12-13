@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   X,
   Trash2,
@@ -10,6 +11,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useCart } from "../../context/CartContext.jsx";
+import { formatQty, money, unitLabel } from "../../utils/units.js";
 import { useStore } from "../../context/StoreContext.jsx";
 import api from "../../config/api.js";
 
@@ -41,21 +43,22 @@ export default function CartDrawer() {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [deliveryType, setDeliveryType] = useState(
-    settings.pickup_enabled === false ? "delivery" : "pickup",
-  );
-  const [selectedZoneName, setSelectedZoneName] = useState(
-    shippingZones[0]?.name || "",
-  );
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [deliveryChoice, setDeliveryType] = useState(null);
+  const availableDelivery = [
+    settings.pickup_enabled !== false && "pickup",
+    settings.delivery_enabled !== false && "delivery",
+  ].filter(Boolean);
+  const deliveryType = availableDelivery.includes(deliveryChoice)
+    ? deliveryChoice
+    : availableDelivery[0] || "pickup";
+  const [zoneChoice, setSelectedZoneName] = useState("");
+  const selectedZoneName = shippingZones.some((z) => z.name === zoneChoice)
+    ? zoneChoice
+    : shippingZones[0]?.name || "";
   const [shippingAddress, setShippingAddress] = useState("");
   const [shippingNotes, setShippingNotes] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState(
-    settings.mp_enabled
-      ? "mercadopago"
-      : settings.transfer_enabled
-        ? "transfer"
-        : "cash_pickup",
-  );
+  const [paymentChoice, setPaymentMethod] = useState(null);
 
   // Estado de Cupón
   const [couponInput, setCouponInput] = useState("");
@@ -67,30 +70,27 @@ export default function CartDrawer() {
   const [error, setError] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
-  useEffect(() => {
-    if (shippingZones.length > 0 && !selectedZoneName) {
-      setSelectedZoneName(shippingZones[0].name);
-    }
-  }, [shippingZones, selectedZoneName]);
-
-  useEffect(() => {
-    if (!appliedCoupon) return;
-    if (subtotal <= 0) {
-      setAppliedCoupon(null);
-      return;
-    }
-    const newDiscount =
-      appliedCoupon.discount_type === "percentage"
+  // El descuento se recalcula con el subtotal actual (si cambia el carrito).
+  const discountAmount =
+    appliedCoupon && subtotal > 0
+      ? appliedCoupon.discount_type === "percentage"
         ? Number(((subtotal * appliedCoupon.discount_value) / 100).toFixed(2))
-        : Math.min(subtotal, appliedCoupon.discount_value);
-    setAppliedCoupon((prev) => ({ ...prev, discount_amount: newDiscount }));
-  }, [subtotal]);
+        : Math.min(subtotal, Number(appliedCoupon.discount_value))
+      : 0;
+
+  // Medios de pago habilitados por el comercio. Se calcula en cada render porque
+  // la configuración de la tienda llega después del primer montaje.
+  const availablePayments = [
+    settings.mp_enabled && "mercadopago",
+    settings.transfer_enabled && "transfer",
+    settings.cash_pickup_enabled && "cash_pickup",
+  ].filter(Boolean);
+  const paymentMethod = availablePayments.includes(paymentChoice)
+    ? paymentChoice
+    : availablePayments[0] || null;
 
   if (!isOpen || !store) return null;
 
-  const discountAmount = appliedCoupon
-    ? Number(appliedCoupon.discount_amount)
-    : 0;
   const netMerchandise = Math.max(0, subtotal - discountAmount);
 
   const freeShippingMin = settings.free_shipping_min
@@ -138,6 +138,7 @@ export default function CartDrawer() {
       const orderRes = await api.post(`/public/${slug}/orders`, {
         customer_name: customerName,
         customer_phone: customerPhone,
+        customer_email: customerEmail.trim() || null,
         delivery_type: deliveryType,
         shipping_zone_name:
           deliveryType === "delivery" && shippingZones.length > 0
@@ -146,7 +147,7 @@ export default function CartDrawer() {
         shipping_address: deliveryType === "delivery" ? shippingAddress : null,
         shipping_notes: shippingNotes || null,
         payment_method: paymentMethod,
-        coupon_code: appliedCoupon?.code || null,
+        coupon_code: discountAmount > 0 ? appliedCoupon.code : null,
         items: items.map((i) => ({
           variant_id: i.variant_id,
           quantity: i.quantity,
@@ -182,7 +183,7 @@ export default function CartDrawer() {
     const lines = (order.items || [])
       .map(
         (i) =>
-          `• ${i.quantity}x ${i.product_name_snapshot} (${i.variant_label_snapshot}) - $${Number(
+          `• ${formatQty(i.quantity, i.unit_type)} ${i.product_name_snapshot} (${i.variant_label_snapshot}) - $${Number(
             i.subtotal,
           ).toLocaleString("es-AR")}`,
       )
@@ -205,8 +206,11 @@ export default function CartDrawer() {
         : "Efectivo al retirar"
     }`;
 
+    const trackLine = order.public_token
+      ? `\n\nSeguimiento: ${window.location.origin}/t/${slug}/pedido/${order.public_token}`
+      : "";
     const phone = (settings.whatsapp_number || "").replace(/\D/g, "");
-    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg + trackLine)}`;
   };
 
   return (
@@ -310,6 +314,15 @@ export default function CartDrawer() {
                   : "Confirmar Pedido por WhatsApp"}
               </a>
             )}
+            {confirmedOrder.public_token && (
+              <Link
+                to={`/t/${slug}/pedido/${confirmedOrder.public_token}`}
+                onClick={() => setIsOpen(false)}
+                className="w-full mt-3 py-3 px-4 rounded-xl border border-black/15 font-bold text-sm inline-flex items-center justify-center"
+              >
+                Seguir mi pedido
+              </Link>
+            )}
           </div>
         ) : items.length === 0 ? (
           <div className="flex-1 flex items-center justify-center p-6 text-slate-500 text-sm">
@@ -324,62 +337,66 @@ export default function CartDrawer() {
             <div className="space-y-3">
               {items.map((item) => {
                 const title = item.name || item.product_name || "Producto";
+                const step = Number(item.min_step) > 0 ? Number(item.min_step) : 1;
                 return (
                   <div
                     key={item.variant_id}
-                    className="flex gap-3 items-center bg-slate-50 p-3 rounded-xl border"
+                    className="grid grid-cols-[3.5rem_1fr] gap-x-3 gap-y-2 py-3 border-b border-black/10"
                   >
-                    <img
-                      src={
-                        item.image_url || "https://placehold.co/80x80?text=Item"
-                      }
-                      alt={title}
-                      className="w-14 h-14 rounded-lg object-cover bg-white"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-slate-900 truncate">
-                        {title}
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt=""
+                        className="w-14 h-14 rounded-md object-cover shrink-0"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="w-14 h-14 rounded-md shrink-0 flex items-center justify-center font-heading font-bold text-lg"
+                        style={{ backgroundColor: "var(--color-surface, #F1F5F9)" }}
+                      >
+                        {title[0]?.toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm leading-snug">{title}</p>
+                      <p className="text-xs opacity-70">
+                        {item.variant_label} · {money(item.unit_final)} por {unitLabel(item.unit_type)}
+                        {item.tier_pct > 0 && <span className="ml-1 font-semibold text-emerald-700">(−{item.tier_pct}% por cantidad)</span>}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        {item.variant_label}
-                      </p>
-                      <p className="text-xs font-bold text-slate-800 mt-0.5">
-                        $
-                        {(item.unit_price * item.quantity).toLocaleString(
-                          "es-AR",
-                        )}
+                      <p className="text-sm font-bold mt-0.5 tabular-nums">
+                        {money(item.line_total)}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="col-start-2 flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() =>
-                          updateQuantity(item.variant_id, item.quantity - 1)
-                        }
-                        className="w-7 h-7 rounded border bg-white flex items-center justify-center"
+                        aria-label={`Quitar ${formatQty(step, item.unit_type)} de ${title}`}
+                        onClick={() => updateQuantity(item.variant_id, item.quantity - step)}
+                        className="w-9 h-9 rounded-full border border-black/15 flex items-center justify-center cursor-pointer"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      <span className="text-xs font-bold w-5 text-center">
-                        {item.quantity}
+                      <span className="text-xs font-bold min-w-[3.25rem] text-center tabular-nums">
+                        {formatQty(item.quantity, item.unit_type)}
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          updateQuantity(item.variant_id, item.quantity + 1)
-                        }
-                        disabled={item.quantity >= item.max_stock}
-                        className="w-7 h-7 rounded border bg-white flex items-center justify-center disabled:opacity-40"
+                        aria-label={`Sumar ${formatQty(step, item.unit_type)} de ${title}`}
+                        onClick={() => updateQuantity(item.variant_id, item.quantity + step)}
+                        disabled={item.quantity + step > item.max_stock + 1e-9}
+                        className="w-9 h-9 rounded-full border border-black/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Eliminar ${title} del pedido`}
                         onClick={() => removeItem(item.variant_id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600"
+                        className="ml-auto w-9 h-9 flex items-center justify-center opacity-60 hover:opacity-100 hover:text-red-600 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -452,6 +469,15 @@ export default function CartDrawer() {
                 placeholder="WhatsApp / Teléfono (ej: 3435123456) *"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
+                className="w-full px-3 py-2 border rounded-lg text-sm"
+              />
+              <input
+                type="email"
+                autoComplete="email"
+                aria-label="Email (opcional)"
+                placeholder="Email (opcional, para recibir el seguimiento)"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
                 className="w-full px-3 py-2 border rounded-lg text-sm"
               />
             </div>
@@ -545,7 +571,7 @@ export default function CartDrawer() {
                 3. Medio de pago
               </h3>
               <div className="space-y-2">
-                {settings.mp_enabled && (
+                {availablePayments.includes("mercadopago") && (
                   <label className="flex items-center gap-2.5 p-2.5 border rounded-lg cursor-pointer text-sm">
                     <input
                       type="radio"
@@ -559,7 +585,7 @@ export default function CartDrawer() {
                     </span>
                   </label>
                 )}
-                {settings.transfer_enabled !== false && (
+                {availablePayments.includes("transfer") && (
                   <label className="flex items-center gap-2.5 p-2.5 border rounded-lg cursor-pointer text-sm">
                     <input
                       type="radio"
@@ -571,7 +597,7 @@ export default function CartDrawer() {
                     <span className="font-medium">Transferencia Bancaria</span>
                   </label>
                 )}
-                {settings.cash_pickup_enabled !== false && (
+                {availablePayments.includes("cash_pickup") && (
                   <label className="flex items-center gap-2.5 p-2.5 border rounded-lg cursor-pointer text-sm">
                     <input
                       type="radio"
@@ -584,6 +610,12 @@ export default function CartDrawer() {
                       Efectivo al retirar / recibir
                     </span>
                   </label>
+                )}
+                {availablePayments.length === 0 && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                    Este comercio todavía no configuró medios de pago online.
+                    Escribile por WhatsApp para coordinar tu pedido.
+                  </p>
                 )}
               </div>
             </div>
@@ -623,7 +655,7 @@ export default function CartDrawer() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !paymentMethod}
                 className="w-full mt-3 py-3 rounded-xl text-white font-bold text-sm transition opacity-95 hover:opacity-100 disabled:opacity-50"
                 style={{ backgroundColor: "var(--color-primary, #0f172a)" }}
               >

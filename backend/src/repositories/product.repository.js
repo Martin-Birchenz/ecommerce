@@ -11,6 +11,64 @@ const slugify = (text) =>
     .replace(/[\s_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+// Unidades de venta admitidas por la columna products.unit_type
+const UNIT_LABELS = {
+  unidad: "Unidad",
+  kg: "Kg",
+  "100g": "100 g",
+  litro: "Litro",
+  metro: "Metro",
+  paquete: "Paquete",
+};
+
+/** Acepta unit_type ("kg") o la etiqueta del panel ("Kg", "Unidad") y devuelve el enum. */
+const resolveUnitType = (data) => {
+  const raw = String(data.unit_type || data.unit_label || "unidad")
+    .toLowerCase()
+    .replace(/\s+/g, "");
+  return Object.prototype.hasOwnProperty.call(UNIT_LABELS, raw) ? raw : "unidad";
+};
+
+const withUnitLabel = (p) => ({
+  ...p,
+  unit_label: UNIT_LABELS[p.unit_type] || "Unidad",
+});
+
+const assertCategoryOwnership = async (connection, storeId, data) => {
+  const [cats] = await connection.query(
+    "SELECT id FROM categories WHERE id = ? AND store_id = ? LIMIT 1",
+    [data.category_id, storeId],
+  );
+  if (cats.length === 0) {
+    throw Object.assign(new Error("La categoría seleccionada no existe"), { statusCode: 400 });
+  }
+  if (data.subcategory_id) {
+    const [subs] = await connection.query(
+      "SELECT id FROM subcategories WHERE id = ? AND category_id = ? AND store_id = ? LIMIT 1",
+      [data.subcategory_id, data.category_id, storeId],
+    );
+    if (subs.length === 0) {
+      throw Object.assign(new Error("La subcategoría no pertenece a la categoría elegida"), { statusCode: 400 });
+    }
+  }
+};
+
+/** Reemplaza los escalones de descuento por cantidad (si vienen en el payload). */
+const saveTiers = async (connection, storeId, productId, tiers) => {
+  if (!Array.isArray(tiers)) return;
+  await connection.query("DELETE FROM price_tiers WHERE product_id = ? AND store_id = ?", [productId, storeId]);
+  const seen = new Set();
+  for (const t of tiers) {
+    const key = Number(t.min_qty);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    await connection.query(
+      "INSERT INTO price_tiers (store_id, product_id, min_qty, discount_pct) VALUES (?, ?, ?, ?)",
+      [storeId, productId, t.min_qty, t.discount_pct],
+    );
+  }
+};
+
 const ProductRepository = {
   findAllByStore: async (
     storeId,
@@ -38,12 +96,8 @@ const ProductRepository = {
     }
     if (search) {
       query += " AND (p.name LIKE ? OR p.description LIKE ?)";
-      const term = `%${search}%`;
+      const term = `%${String(search).slice(0, 100).replace(/[%_\\]/g, "\\$&")}%`;
       params.push(term, term);
-    }
-    if (categorySlug) {
-      query += " AND c.slug = ?";
-      params.push(categorySlug);
     }
     if (subcategorySlug) {
       query += " AND sub.slug = ?";
@@ -64,6 +118,10 @@ const ProductRepository = {
       [storeId, productIds],
     );
 
+    const [tiers] = await pool.query(
+      "SELECT product_id, min_qty, discount_pct FROM price_tiers WHERE store_id = ? AND product_id IN (?) ORDER BY min_qty",
+      [storeId, productIds],
+    );
     const [images] = await pool.query(
       `SELECT * FROM product_images 
        WHERE store_id = ? AND product_id IN (?)
@@ -72,9 +130,12 @@ const ProductRepository = {
     );
 
     return products.map((prod) => ({
-      ...prod,
+      ...withUnitLabel(prod),
       variants: variants.filter((v) => v.product_id === prod.id),
       images: images.filter((img) => img.product_id === prod.id),
+      price_tiers: tiers
+        .filter((t) => t.product_id === prod.id)
+        .map((t) => ({ min_qty: Number(t.min_qty), discount_pct: Number(t.discount_pct) })),
     }));
   },
 
@@ -82,13 +143,14 @@ const ProductRepository = {
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      await assertCategoryOwnership(connection, storeId, data);
 
       const uniqueSlug = `${slugify(data.name)}-${Date.now().toString().slice(-4)}`;
 
       const [prodResult] = await connection.query(
         `INSERT INTO products 
-         (store_id, category_id, subcategory_id, name, slug, description, base_price, unit_type, min_step, is_featured, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (store_id, category_id, subcategory_id, name, slug, description, base_price, compare_at_price, unit_type, min_step, is_featured, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           storeId,
           data.category_id,
@@ -97,8 +159,9 @@ const ProductRepository = {
           uniqueSlug,
           data.description || null,
           data.base_price,
-          data.unit_type,
-          data.min_step,
+          data.compare_at_price ?? null,
+          resolveUnitType(data),
+          data.min_step ?? 1,
           data.is_featured ? 1 : 0,
           data.is_active ? 1 : 0,
         ],
@@ -143,6 +206,7 @@ const ProductRepository = {
         }
       }
 
+      await saveTiers(connection, storeId, productId, data.price_tiers);
       await connection.commit();
       return productId;
     } catch (error) {
@@ -188,6 +252,8 @@ const ProductRepository = {
         });
       }
 
+      await assertCategoryOwnership(connection, storeId, data);
+
       // 2. Actualizar cabecera del producto
       await connection.query(
         `UPDATE products SET
@@ -196,6 +262,7 @@ const ProductRepository = {
           name = ?,
           description = ?,
           base_price = ?,
+          compare_at_price = ?,
           unit_type = ?,
           min_step = ?,
           is_featured = ?,
@@ -207,8 +274,9 @@ const ProductRepository = {
           data.name,
           data.description || null,
           data.base_price,
-          data.unit_type,
-          data.min_step,
+          data.compare_at_price ?? null,
+          resolveUnitType(data),
+          data.min_step ?? 1,
           data.is_featured ? 1 : 0,
           data.is_active ? 1 : 0,
           productId,
@@ -294,6 +362,7 @@ const ProductRepository = {
         }
       }
 
+      await saveTiers(connection, storeId, productId, data.price_tiers);
       await connection.commit();
       return true;
     } catch (error) {
@@ -304,241 +373,6 @@ const ProductRepository = {
     }
   },
 
-  listByStore: async (storeId, { onlyActive = false } = {}) => {
-    let sql = `
-      SELECT p.*, c.name AS category_name, s.name AS subcategory_name
-      FROM products p
-      INNER JOIN categories c ON p.category_id = c.id
-      LEFT JOIN subcategories s ON p.subcategory_id = s.id
-      WHERE p.store_id = ?
-    `;
-    if (onlyActive) {
-      sql += " AND p.is_active = 1 AND c.is_active = 1";
-    }
-    sql += " ORDER BY p.is_featured DESC, p.created_at DESC";
-
-    const [products] = await pool.query(sql, [storeId]);
-    if (products.length === 0) return [];
-
-    const productIds = products.map((p) => p.id);
-    const placeholders = productIds.map(() => "?").join(",");
-
-    const [images] = await pool.query(
-      `SELECT id, product_id, image_url, is_primary, sort_order
-       FROM product_images
-       WHERE store_id = ? AND product_id IN (${placeholders})
-       ORDER BY is_primary DESC, sort_order ASC`,
-      [storeId, ...productIds],
-    );
-
-    const [variants] = await pool.query(
-      `SELECT id, product_id, sku, attribute_name, attribute_value, price_override, stock, min_stock_alert, is_active
-       FROM product_variants
-       WHERE store_id = ? AND product_id IN (${placeholders}) ${onlyActive ? "AND is_active = 1" : ""}
-       ORDER BY id ASC`,
-      [storeId, ...productIds],
-    );
-
-    return products.map((p) => ({
-      ...p,
-      images: images.filter((img) => img.product_id === p.id),
-      variants: variants.filter((v) => v.product_id === p.id),
-    }));
-  },
-
-  createProductWithVariants: async (storeId, data) => {
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
-
-      const baseSlug = slugify(data.name);
-      const uniqueSlug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
-
-      const [prodRes] = await connection.query(
-        `INSERT INTO products
-          (store_id, category_id, subcategory_id, name, slug, description, base_price, compare_at_price, unit_label, is_featured, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          storeId,
-          data.category_id,
-          data.subcategory_id || null,
-          data.name,
-          uniqueSlug,
-          data.description || null,
-          data.base_price,
-          data.compare_at_price ?? null,
-          data.unit_label || "Unidad",
-          data.is_featured ? 1 : 0,
-          data.is_active !== false ? 1 : 0,
-        ],
-      );
-
-      const productId = prodRes.insertId;
-
-      if (data.images && data.images.length > 0) {
-        for (let i = 0; i < data.images.length; i++) {
-          const img = data.images[i];
-          await connection.query(
-            `INSERT INTO product_images (store_id, product_id, image_url, is_primary, sort_order)
-             VALUES (?, ?, ?, ?, ?)`,
-            [
-              storeId,
-              productId,
-              img.image_url,
-              i === 0 || img.is_primary ? 1 : 0,
-              i,
-            ],
-          );
-        }
-      }
-
-      for (const v of data.variants) {
-        await connection.query(
-          `INSERT INTO product_variants
-            (store_id, product_id, sku, attribute_name, attribute_value, price_override, stock, min_stock_alert, is_active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            storeId,
-            productId,
-            v.sku || null,
-            v.attribute_name || "Opción",
-            v.attribute_value,
-            v.price_override ?? null,
-            v.stock,
-            v.min_stock_alert ?? 3,
-            v.is_active !== false ? 1 : 0,
-          ],
-        );
-      }
-
-      await connection.commit();
-      return { id: productId, slug: uniqueSlug };
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally {
-      connection.release();
-    }
-  },
-
-  updateProduct: async (storeId, productId, data) => {
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
-
-      await connection.query(
-        `UPDATE products SET
-          category_id = COALESCE(?, category_id),
-          subcategory_id = ?,
-          name = COALESCE(?, name),
-          description = COALESCE(?, description),
-          base_price = COALESCE(?, base_price),
-          compare_at_price = ?,
-          unit_label = COALESCE(?, unit_label),
-          is_featured = COALESCE(?, is_featured),
-          is_active = COALESCE(?, is_active)
-         WHERE id = ? AND store_id = ?`,
-        [
-          data.category_id ?? null,
-          data.subcategory_id ?? null,
-          data.name ?? null,
-          data.description ?? null,
-          data.base_price ?? null,
-          data.compare_at_price ?? null,
-          data.unit_label ?? null,
-          data.is_featured !== undefined ? (data.is_featured ? 1 : 0) : null,
-          data.is_active !== undefined ? (data.is_active ? 1 : 0) : null,
-          productId,
-          storeId,
-        ],
-      );
-
-      if (Array.isArray(data.images)) {
-        await connection.query(
-          "DELETE FROM product_images WHERE product_id = ? AND store_id = ?",
-          [productId, storeId],
-        );
-        for (let i = 0; i < data.images.length; i++) {
-          const img = data.images[i];
-          await connection.query(
-            `INSERT INTO product_images (store_id, product_id, image_url, is_primary, sort_order)
-             VALUES (?, ?, ?, ?, ?)`,
-            [
-              storeId,
-              productId,
-              img.image_url,
-              i === 0 || img.is_primary ? 1 : 0,
-              i,
-            ],
-          );
-        }
-      }
-
-      if (Array.isArray(data.variants)) {
-        const keepIds = data.variants.filter((v) => v.id).map((v) => v.id);
-        if (keepIds.length > 0) {
-          const placeholders = keepIds.map(() => "?").join(",");
-          await connection.query(
-            `UPDATE product_variants SET is_active = 0
-             WHERE product_id = ? AND store_id = ? AND id NOT IN (${placeholders})`,
-            [productId, storeId, ...keepIds],
-          );
-        }
-
-        for (const v of data.variants) {
-          if (v.id) {
-            await connection.query(
-              `UPDATE product_variants SET
-                sku = ?,
-                attribute_name = ?,
-                attribute_value = ?,
-                price_override = ?,
-                stock = ?,
-                min_stock_alert = ?,
-                is_active = ?
-               WHERE id = ? AND product_id = ? AND store_id = ?`,
-              [
-                v.sku || null,
-                v.attribute_name || "Opción",
-                v.attribute_value,
-                v.price_override ?? null,
-                v.stock,
-                v.min_stock_alert ?? 3,
-                v.is_active !== false ? 1 : 0,
-                v.id,
-                productId,
-                storeId,
-              ],
-            );
-          } else {
-            await connection.query(
-              `INSERT INTO product_variants
-                (store_id, product_id, sku, attribute_name, attribute_value, price_override, stock, min_stock_alert, is_active)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-              [
-                storeId,
-                productId,
-                v.sku || null,
-                v.attribute_name || "Opción",
-                v.attribute_value,
-                v.price_override ?? null,
-                v.stock,
-                v.min_stock_alert ?? 3,
-              ],
-            );
-          }
-        }
-      }
-
-      await connection.commit();
-      return true;
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally {
-      connection.release();
-    }
-  },
 };
 
 module.exports = ProductRepository;

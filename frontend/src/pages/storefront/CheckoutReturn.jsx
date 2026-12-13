@@ -5,6 +5,7 @@ export default function CheckoutReturn() {
   const { slug, status } = useParams();
   const [searchParams] = useSearchParams();
   const externalReference = searchParams.get("external_reference");
+  const trackingToken = searchParams.get("seguimiento");
 
   const config = {
     success: {
@@ -45,7 +46,15 @@ export default function CheckoutReturn() {
       )}
       <p className="text-sm text-slate-600">{config.desc}</p>
 
-      <div className="pt-3">
+      <div className="pt-3 flex flex-col items-center gap-3">
+        {trackingToken && status !== "failure" && (
+          <Link
+            to={`/t/${slug}/pedido/${trackingToken}`}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border text-sm font-bold"
+          >
+            Seguir mi pedido
+          </Link>
+        )}
         <Link
           to={`/t/${slug}`}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800"

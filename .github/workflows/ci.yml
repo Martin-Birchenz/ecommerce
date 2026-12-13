@@ -1,0 +1,77 @@
+name: Verificación
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend · tests contra MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ecommerce_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: ecommerce_test
+      TEST_DB_NAME: ecommerce_test
+      # Valores solo para CI: no son secretos de producción
+      JWT_SECRET: ci-only-jwt-secret-with-more-than-32-characters
+      SECRETS_KEY: Y2ktb25seS1zZWNyZXRzLWtleS0zMi1ieXRlcy1vayE=
+      BACKEND_URL: http://localhost
+      FRONTEND_URL: https://tienda.test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Reglas como Aiven (clave primaria obligatoria)
+        run: mysql -h 127.0.0.1 -uroot -proot -e "SET GLOBAL sql_require_primary_key = ON;"
+      - name: Esquema base + migraciones
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot ecommerce_test < database/schema.sql
+          npm run migrate
+          npm run migrate   # la segunda vez no debe hacer nada
+      - run: npm test
+      - name: Dependencias sin vulnerabilidades altas
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    name: Frontend · lint y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx eslint src
+      - run: npm run build

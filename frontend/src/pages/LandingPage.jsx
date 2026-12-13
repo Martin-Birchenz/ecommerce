@@ -57,7 +57,7 @@ const PROBLEM_SOLUTIONS = [
     detail:
       "Actualizar cientos de variantes una por una y calcular envíos o escribir etiquetas a mano frena la operación diaria.",
     solution:
-      "Remarcación masiva por porcentaje o monto fijo por categoría, cotización Correo Argentino / Andreani y etiquetas 10x15 cm en 1 clic.",
+      "Remarcación masiva por porcentaje o monto fijo por categoría, costo de envío estimado por código postal y etiquetas 10×15 cm listas para imprimir.",
   },
 ];
 
@@ -80,9 +80,9 @@ const CORE_MODULES = [
   },
   {
     icon: Truck,
-    name: "Logística Andreani y Correo Argentino",
+    name: "Envíos y retiro en el local",
     description:
-      "Cotizador por Código Postal en el carrito, configuración de zonas locales, envío gratis por monto mínimo e impresión de etiquetas.",
+      "Zonas de envío con su costo, envío gratis desde el monto que elijas, retiro en el local y etiqueta 10×15 con los datos del cliente lista para imprimir.",
     benefit:
       "Despachá más rápido generando el código de seguimiento y la etiqueta térmica 10x15 cm desde cada pedido.",
   },
@@ -262,25 +262,25 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-slate-100 font-sans">
+    <div className="panel-root min-h-screen bg-night text-snow">
       {/* NAVBAR */}
-      <header className="sticky top-0 z-40 bg-[#070B14]/85 backdrop-blur-xl border-b border-white/10">
+      <header className="sticky top-0 z-40 bg-night/85 backdrop-blur-xl border-b border-line">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <a href="#inicio" className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+            <div className="w-9 h-9 rounded-xl bg-brand text-night flex items-center justify-center shadow-none">
               <Store className="w-5 h-5 stroke-[2.5]" />
             </div>
             <div>
               <span className="font-extrabold text-base tracking-tight text-white block leading-none">
                 MB Software
               </span>
-              <span className="text-[11px] font-semibold text-emerald-400">
+              <span className="text-[11px] font-semibold text-brand">
                 Camaleón Commerce SaaS
               </span>
             </div>
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-300">
+          <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-mist">
             <a href="#solucion" className="hover:text-white transition">
               Soluciones
             </a>
@@ -301,13 +301,13 @@ export default function LandingPage() {
           <div className="hidden md:flex items-center gap-3">
             <Link
               to="/admin/login"
-              className="px-3.5 py-2 rounded-xl border border-white/10 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition"
+              className="px-3.5 py-2 rounded-xl border border-line text-xs font-semibold text-mist hover:text-white hover:bg-panel transition"
             >
               Acceso Clientes
             </Link>
             <a
               href="#contacto"
-              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition shadow-lg shadow-emerald-500/20"
+              className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-strong text-night text-xs font-extrabold transition shadow-none"
             >
               Solicitar Demo
             </a>
@@ -317,7 +317,7 @@ export default function LandingPage() {
             type="button"
             aria-label="Abrir menú"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-xl bg-white/5 border border-white/10 text-slate-200"
+            className="md:hidden p-2 rounded-xl bg-panel border border-line text-snow"
           >
             {mobileMenuOpen ? (
               <X className="w-5 h-5" />
@@ -329,53 +329,53 @@ export default function LandingPage() {
 
         {/* Mobile Nav */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-[#0B0F19] border-b border-white/10 px-4 py-4 space-y-3 text-sm">
+          <div className="md:hidden bg-night border-b border-line px-4 py-4 space-y-3 text-sm">
             <a
               href="#solucion"
               onClick={() => setMobileMenuOpen(false)}
-              className="block py-1.5 text-slate-300"
+              className="block py-1.5 text-mist"
             >
               Soluciones
             </a>
             <a
               href="#demo"
               onClick={() => setMobileMenuOpen(false)}
-              className="block py-1.5 text-slate-300"
+              className="block py-1.5 text-mist"
             >
               Demostración
             </a>
             <a
               href="#funcionalidades"
               onClick={() => setMobileMenuOpen(false)}
-              className="block py-1.5 text-slate-300"
+              className="block py-1.5 text-mist"
             >
               Funcionalidades
             </a>
             <a
               href="#personalizacion"
               onClick={() => setMobileMenuOpen(false)}
-              className="block py-1.5 text-slate-300"
+              className="block py-1.5 text-mist"
             >
               Personalización
             </a>
             <a
               href="#faq"
               onClick={() => setMobileMenuOpen(false)}
-              className="block py-1.5 text-slate-300"
+              className="block py-1.5 text-mist"
             >
               Preguntas frecuentes
             </a>
-            <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
+            <div className="pt-2 border-t border-line flex flex-col gap-2">
               <Link
                 to="/admin/login"
-                className="w-full py-2.5 text-center rounded-xl border border-white/15 text-xs font-bold text-white"
+                className="w-full py-2.5 text-center rounded-xl border border-line text-xs font-bold text-white"
               >
                 Acceso Clientes
               </Link>
               <a
                 href="#contacto"
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-2.5 text-center rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold"
+                className="w-full py-2.5 text-center rounded-xl bg-brand text-night text-xs font-extrabold"
               >
                 Solicitar Demostración
               </a>
@@ -389,12 +389,10 @@ export default function LandingPage() {
         id="inicio"
         className="relative overflow-hidden pt-14 pb-20 sm:pt-20 sm:pb-28"
       >
-        <div className="absolute top-0 left-1/4 w-[520px] h-[520px] rounded-full bg-emerald-500/12 blur-[140px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-[440px] h-[440px] rounded-full bg-cyan-500/10 blur-[140px] pointer-events-none" />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-emerald-300">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand/10 border border-brand/25 text-xs font-bold text-brand-strong">
               <Sparkles className="w-3.5 h-3.5" />
               Plataforma E-Commerce Multi-Tenant + IA WhatsApp
             </div>
@@ -404,17 +402,17 @@ export default function LandingPage() {
               sistema.
             </h1>
 
-            <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
+            <p className="text-base sm:text-lg text-mist leading-relaxed">
               Evitá sobreventas, automatizá la atención por WhatsApp con
               Inteligencia Artificial y gestioná stock, cobros con Mercado Pago
-              y envíos por Andreani o Correo Argentino desde un panel simple y
+              y envíos a domicilio desde un panel simple y
               rápido.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3.5 pt-2">
               <a
                 href="#contacto"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-xl shadow-emerald-500/20 transition"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-brand hover:bg-brand-strong text-night font-extrabold text-sm shadow-xl shadow-none transition"
               >
                 <span>Solicitar una demostración</span>
                 <ArrowRight className="w-4 h-4" />
@@ -422,20 +420,20 @@ export default function LandingPage() {
 
               <a
                 href="#demo"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/15 text-white font-bold text-sm transition"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/[0.06] hover:bg-raised border border-line text-white font-bold text-sm transition"
               >
-                <Play className="w-4 h-4 text-emerald-400" />
+                <Play className="w-4 h-4 text-brand" />
                 <span>Ver cómo funciona</span>
               </a>
             </div>
 
-            <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400">
+            <div className="pt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-fog">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 text-brand" />
                 Entorno independiente por comercio
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 text-brand" />
                 Sin comisiones por venta del software
               </span>
             </div>
@@ -443,54 +441,54 @@ export default function LandingPage() {
 
           {/* Mockup Realista del Sistema */}
           <div className="lg:col-span-6">
-            <div className="rounded-3xl bg-[#0B0F19] border border-white/15 p-4 sm:p-5 shadow-2xl space-y-4">
+            <div className="rounded-lg bg-night border border-line p-4 sm:p-5 shadow-2xl space-y-4">
               {/* Barra superior mockup */}
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center justify-between border-b border-line pb-3">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-red-400/80" />
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
-                  <span className="ml-2 text-[11px] font-mono text-slate-400">
+                  <span className="w-2.5 h-2.5 rounded-full bg-brand/80" />
+                  <span className="ml-2 text-[11px] font-mono text-fog">
                     panel.mbsoftware.com.ar/admin
                   </span>
                 </div>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-brand/15 text-brand-strong border border-brand/25">
                   Sincronizado en vivo
                 </span>
               </div>
 
               {/* Tarjetas resumen del panel */}
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                  <span className="text-[10px] uppercase text-slate-400 block">
+                <div className="rounded-xl bg-panel border border-line p-3">
+                  <span className="text-[10px] uppercase text-fog block">
                     Pedidos Hoy
                   </span>
                   <strong className="text-lg font-extrabold text-white">
                     18
                   </strong>
-                  <span className="text-[10px] text-emerald-400 block mt-0.5">
+                  <span className="text-[10px] text-brand block mt-0.5">
                     Web + WhatsApp IA
                   </span>
                 </div>
-                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                  <span className="text-[10px] uppercase text-slate-400 block">
+                <div className="rounded-xl bg-panel border border-line p-3">
+                  <span className="text-[10px] uppercase text-fog block">
                     Stock Crítico
                   </span>
                   <strong className="text-lg font-extrabold text-amber-400">
                     2
                   </strong>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">
+                  <span className="text-[10px] text-fog block mt-0.5">
                     Alertas activas
                   </span>
                 </div>
-                <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-                  <span className="text-[10px] uppercase text-slate-400 block">
+                <div className="rounded-xl bg-panel border border-line p-3">
+                  <span className="text-[10px] uppercase text-fog block">
                     Etiquetas
                   </span>
-                  <strong className="text-lg font-extrabold text-cyan-400">
+                  <strong className="text-lg font-extrabold text-brand">
                     Listas
                   </strong>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">
+                  <span className="text-[10px] text-fog block mt-0.5">
                     Andreani / Correo
                   </span>
                 </div>
@@ -498,38 +496,38 @@ export default function LandingPage() {
 
               {/* Simulación de Pedido + Chat IA */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-slate-900/90 border border-white/10 p-3.5 space-y-2.5">
+                <div className="rounded-lg bg-slate-900/90 border border-line p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white">
                       Pedido #ORD-1048
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand/20 text-brand-strong">
                       Pagado MP
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-fog">
                     Envío Andreani · CP 3100 · Etiqueta generada
                   </p>
-                  <div className="flex items-center justify-between pt-2 border-t border-white/10 text-[11px]">
-                    <span className="text-slate-300 inline-flex items-center gap-1">
-                      <Printer className="w-3.5 h-3.5 text-emerald-400" />{" "}
+                  <div className="flex items-center justify-between pt-2 border-t border-line text-[11px]">
+                    <span className="text-mist inline-flex items-center gap-1">
+                      <Printer className="w-3.5 h-3.5 text-brand" />{" "}
                       Etiqueta 10x15
                     </span>
-                    <span className="font-mono text-emerald-400 font-bold">
-                      AND849201AR
+                    <span className="font-mono text-brand font-bold">
+                      Lista para imprimir
                     </span>
                   </div>
                 </div>
 
-                <div className="rounded-2xl bg-emerald-950/35 border border-emerald-500/25 p-3.5 space-y-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                <div className="rounded-lg bg-panel/35 border border-brand/25 p-3.5 space-y-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-brand block">
                     Asistente WhatsApp IA
                   </span>
-                  <p className="text-[11px] text-slate-200 leading-relaxed">
+                  <p className="text-[11px] text-snow leading-relaxed">
                     “Hay 6 unidades disponibles en talle L. El envío por Correo
                     Argentino a tu CP sale $4.500. ¿Te genero el link de pago?”
                   </p>
-                  <span className="text-[10px] text-emerald-300/80 block">
+                  <span className="text-[10px] text-brand-strong block">
                     ✓ Stock verificado automáticamente
                   </span>
                 </div>
@@ -542,11 +540,11 @@ export default function LandingPage() {
       {/* B. PROBLEMA Y SOLUCIÓN */}
       <section
         id="solucion"
-        className="py-20 bg-[#0B0F19] border-y border-white/10"
+        className="py-20 bg-night border-y border-line"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="max-w-2xl">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
               Diagnóstico operativo
             </span>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight mt-2">
@@ -558,7 +556,7 @@ export default function LandingPage() {
             {PROBLEM_SOLUTIONS.map((item, idx) => (
               <div
                 key={idx}
-                className="rounded-2xl bg-white/[0.03] border border-white/10 p-6 flex flex-col justify-between gap-6"
+                className="rounded-lg bg-panel border border-line p-6 flex flex-col justify-between gap-6"
               >
                 <div className="space-y-3">
                   <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
@@ -568,16 +566,16 @@ export default function LandingPage() {
                   <h3 className="text-lg font-extrabold text-white">
                     {item.problem}
                   </h3>
-                  <p className="text-sm text-slate-400 leading-relaxed">
+                  <p className="text-sm text-fog leading-relaxed">
                     {item.detail}
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-white/10 space-y-1.5">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 block">
+                <div className="pt-4 border-t border-line space-y-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand block">
                     Solución MB Software
                   </span>
-                  <p className="text-sm text-slate-200 font-medium leading-relaxed">
+                  <p className="text-sm text-snow font-medium leading-relaxed">
                     {item.solution}
                   </p>
                 </div>
@@ -591,20 +589,20 @@ export default function LandingPage() {
       <section id="demo" className="py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-3">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
               Recorrido en acción
             </span>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
               Conocé cómo opera el sistema de punta a punta
             </h2>
-            <p className="text-sm sm:text-base text-slate-400">
+            <p className="text-sm sm:text-base text-fog">
               Mirá cómo se administra el catálogo, cómo compra un cliente en
               minutos y cómo se genera la etiqueta de despacho.
             </p>
           </div>
 
-          <div className="rounded-3xl overflow-hidden border border-white/15 bg-[#0B0F19] shadow-2xl">
-            <div className="aspect-video relative flex items-center justify-center bg-gradient-to-br from-slate-900 via-[#0B0F19] to-emerald-950/50">
+          <div className="rounded-lg overflow-hidden border border-line bg-night shadow-2xl">
+            <div className="aspect-video relative flex items-center justify-center bg-gradient-to-br from-slate-900 via-night to-night">
               {playingVideo && DEMO_VIDEO_URL ? (
                 DEMO_VIDEO_URL.endsWith(".mp4") ? (
                   <video
@@ -636,7 +634,7 @@ export default function LandingPage() {
                           ?.scrollIntoView({ behavior: "smooth" });
                       }
                     }}
-                    className="w-20 h-20 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center mx-auto shadow-2xl shadow-emerald-500/30 transition transform hover:scale-105 cursor-pointer"
+                    className="w-20 h-20 rounded-full bg-brand hover:bg-brand-strong text-night flex items-center justify-center mx-auto shadow-2xl shadow-none transition transform hover:scale-105 cursor-pointer"
                   >
                     <Play className="w-8 h-8 fill-slate-950 ml-1" />
                   </button>
@@ -647,7 +645,7 @@ export default function LandingPage() {
                         ? "Reproducir Demostración del Sistema"
                         : "Demostración Guiada en Vivo con tu Rubro"}
                     </h3>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-mist leading-relaxed">
                       {DEMO_VIDEO_URL
                         ? "Hacé clic para ver el recorrido completo del panel administrativo y la tienda pública."
                         : "Agendá una demo personalizada de 15 minutos por videollamada o WhatsApp y probá el panel en tiempo real."}
@@ -661,7 +659,7 @@ export default function LandingPage() {
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-emerald-300 transition"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-raised hover:bg-white/15 border border-line text-xs font-bold text-brand-strong transition"
                     >
                       <span>Pedir acceso a demo interactiva por WhatsApp</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -677,11 +675,11 @@ export default function LandingPage() {
       {/* D. FUNCIONALIDADES PRINCIPALES */}
       <section
         id="funcionalidades"
-        className="py-20 bg-[#0B0F19] border-y border-white/10"
+        className="py-20 bg-night border-y border-line"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="max-w-2xl space-y-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
               Módulos integrados
             </span>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -695,21 +693,21 @@ export default function LandingPage() {
               return (
                 <div
                   key={idx}
-                  className="rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/10 p-6 flex flex-col justify-between gap-5 transition"
+                  className="rounded-lg bg-panel hover:bg-white/[0.05] border border-line p-6 flex flex-col justify-between gap-5 transition"
                 >
                   <div className="space-y-3">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-xl bg-brand/15 border border-brand/25 text-brand flex items-center justify-center">
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className="text-lg font-extrabold text-white">
                       {mod.name}
                     </h3>
-                    <p className="text-sm text-slate-400 leading-relaxed">
+                    <p className="text-sm text-fog leading-relaxed">
                       {mod.description}
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-white/10 text-xs font-semibold text-emerald-300">
+                  <div className="pt-3 border-t border-line text-xs font-semibold text-brand-strong">
                     ✓ {mod.benefit}
                   </div>
                 </div>
@@ -722,15 +720,15 @@ export default function LandingPage() {
       {/* E. BENEFICIOS OPERATIVOS */}
       <section className="py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl bg-gradient-to-br from-emerald-950/40 via-[#0B0F19] to-slate-900 border border-emerald-500/20 p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="rounded-lg bg-gradient-to-br from-brand/10 via-night to-panel border border-brand/20 p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5 space-y-4">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
                 Impacto en tu día a día
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                 Beneficios concretos desde el primer día de uso
               </h2>
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p className="text-sm text-mist leading-relaxed">
                 Diseñado para comercios reales que necesitan orden operativo sin
                 depender de planillas sueltas ni procesos manuales repetitivos.
               </p>
@@ -763,11 +761,11 @@ export default function LandingPage() {
                 return (
                   <div
                     key={i}
-                    className="rounded-2xl bg-[#070B14]/80 border border-white/10 p-5 space-y-2"
+                    className="rounded-lg bg-night/80 border border-line p-5 space-y-2"
                   >
-                    <Icon className="w-5 h-5 text-emerald-400" />
+                    <Icon className="w-5 h-5 text-brand" />
                     <h3 className="font-bold text-white text-sm">{b.title}</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed">
+                    <p className="text-xs text-fog leading-relaxed">
                       {b.desc}
                     </p>
                   </div>
@@ -781,18 +779,18 @@ export default function LandingPage() {
       {/* F. EXPERIENCIA VISUAL DEL PRODUCTO (Vista Previa Interactiva Camaleón) */}
       <section
         id="personalizacion"
-        className="py-20 bg-[#0B0F19] border-y border-white/10"
+        className="py-20 bg-night border-y border-line"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
                 Arquitectura Camaleón
               </span>
               <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
                 Una misma tecnología, adaptada a la identidad de cada comercio
               </h2>
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-fog">
                 Probá cómo cambia la tienda pública según la configuración
                 visual de cada rubro:
               </p>
@@ -806,8 +804,8 @@ export default function LandingPage() {
                   onClick={() => setActivePreset(preset)}
                   className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                     activePreset.id === preset.id
-                      ? "bg-emerald-500 text-slate-950"
-                      : "bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10"
+                      ? "bg-brand text-night"
+                      : "bg-panel text-mist border border-line hover:bg-raised"
                   }`}
                 >
                   {preset.label}
@@ -819,7 +817,7 @@ export default function LandingPage() {
           {/* Vista previa de Storefront + Móvil */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div
-              className="lg:col-span-8 rounded-3xl overflow-hidden border border-white/15 shadow-2xl flex flex-col"
+              className="lg:col-span-8 rounded-lg overflow-hidden border border-line shadow-2xl flex flex-col"
               style={{ backgroundColor: activePreset.bg, color: "#0F172A" }}
             >
               <div
@@ -859,12 +857,12 @@ export default function LandingPage() {
                   {activePreset.items.map((prod, idx) => (
                     <div
                       key={idx}
-                      className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-3"
+                      className="rounded-lg bg-white border border-slate-200 p-4 shadow-xs flex flex-col justify-between gap-3"
                     >
                       <div>
-                        <div className="flex items-center justify-between text-xs text-slate-500">
+                        <div className="flex items-center justify-between text-xs text-fog">
                           <span>{prod.variant}</span>
-                          <span className="font-semibold text-emerald-700">
+                          <span className="font-semibold text-brand">
                             {prod.stock}
                           </span>
                         </div>
@@ -890,17 +888,17 @@ export default function LandingPage() {
             </div>
 
             {/* G. Modalidades y Multi-Tenant */}
-            <div className="lg:col-span-4 rounded-3xl bg-white/[0.04] border border-white/10 p-6 flex flex-col justify-between gap-6">
+            <div className="lg:col-span-4 rounded-lg bg-panel border border-line p-6 flex flex-col justify-between gap-6">
               <div className="space-y-4">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
                   Modalidades de Implementación
                 </span>
                 <h3 className="text-xl font-extrabold text-white">
                   Arquitectura Multi-Tenant Flexible
                 </h3>
-                <ul className="space-y-3 text-xs sm:text-sm text-slate-300">
+                <ul className="space-y-3 text-xs sm:text-sm text-mist">
                   <li className="flex items-start gap-2.5">
-                    <Tag className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <Tag className="w-4 h-4 text-brand shrink-0 mt-0.5" />
                     <span>
                       <strong className="text-white">
                         Tienda Web Autogestionable:
@@ -910,7 +908,7 @@ export default function LandingPage() {
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <MessageSquareText className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <MessageSquareText className="w-4 h-4 text-brand shrink-0 mt-0.5" />
                     <span>
                       <strong className="text-white">
                         Tienda + Chatbot IA WhatsApp:
@@ -920,7 +918,7 @@ export default function LandingPage() {
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <Layers className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <Layers className="w-4 h-4 text-brand shrink-0 mt-0.5" />
                     <span>
                       <strong className="text-white">
                         Desarrollo / Portal a Medida:
@@ -934,7 +932,7 @@ export default function LandingPage() {
 
               <a
                 href="#contacto"
-                className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs text-center transition"
+                className="w-full py-3 rounded-xl bg-brand hover:bg-brand-strong text-night font-extrabold text-xs text-center transition"
               >
                 Consultar modalidad para mi negocio
               </a>
@@ -947,7 +945,7 @@ export default function LandingPage() {
       <section id="faq" className="py-20">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="text-center space-y-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
               Despejá tus dudas
             </span>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -961,7 +959,7 @@ export default function LandingPage() {
               return (
                 <div
                   key={idx}
-                  className="rounded-2xl bg-[#0B0F19] border border-white/10 overflow-hidden"
+                  className="rounded-lg bg-night border border-line overflow-hidden"
                 >
                   <button
                     type="button"
@@ -972,13 +970,13 @@ export default function LandingPage() {
                       {item.q}
                     </span>
                     <ChevronDown
-                      className={`w-4 h-4 text-emerald-400 shrink-0 transition-transform ${
+                      className={`w-4 h-4 text-brand shrink-0 transition-transform ${
                         isOpen ? "rotate-180" : ""
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-white/5 pt-3">
+                    <div className="px-6 pb-5 text-sm text-mist leading-relaxed border-t border-white/5 pt-3">
                       {item.a}
                     </div>
                   )}
@@ -992,17 +990,17 @@ export default function LandingPage() {
       {/* I. CTA FINAL & FORMULARIO DE CONVERSIÓN */}
       <section
         id="contacto"
-        className="py-20 bg-[#0B0F19] border-t border-white/10"
+        className="py-20 bg-night border-t border-line"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-5 space-y-5">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-brand">
               Empezá hoy
             </span>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
               Solicitá una demostración personalizada
             </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-sm text-mist leading-relaxed">
               Completá el formulario o escribinos directamente por WhatsApp. Te
               mostramos cómo funciona la plataforma aplicada a tu catálogo y te
               asesoramos en la puesta en marcha.
@@ -1015,17 +1013,17 @@ export default function LandingPage() {
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-emerald-500/20"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl bg-brand hover:bg-brand-strong text-night font-extrabold text-sm transition shadow-none"
               >
                 <MessageSquareText className="w-4 h-4" />
                 <span>Hablar por WhatsApp ({WHATSAPP_DISPLAY})</span>
               </a>
 
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-fog">
                 También podés escribirnos a{" "}
                 <a
                   href={`mailto:${CONTACT_EMAIL}`}
-                  className="text-emerald-400 underline"
+                  className="text-brand underline"
                 >
                   {CONTACT_EMAIL}
                 </a>
@@ -1035,7 +1033,7 @@ export default function LandingPage() {
 
           <form
             onSubmit={handleLeadSubmit}
-            className="lg:col-span-7 rounded-3xl bg-[#070B14] border border-white/10 p-6 sm:p-8 space-y-4 shadow-2xl"
+            className="lg:col-span-7 rounded-lg bg-night border border-line p-6 sm:p-8 space-y-4 shadow-2xl"
           >
             <h3 className="font-extrabold text-lg text-white">
               Coordinar demostración o consulta comercial
@@ -1048,7 +1046,7 @@ export default function LandingPage() {
             )}
 
             {formSubmitted && (
-              <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+              <div className="p-3.5 rounded-xl bg-brand/15 border border-brand/30 text-brand-strong text-xs font-medium">
                 ¡Consulta preparada! Se abrió WhatsApp con tus datos para
                 coordinar la demostración directamente con MB Software.
               </div>
@@ -1056,7 +1054,7 @@ export default function LandingPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-mist mb-1.5">
                   Tu Nombre *
                 </label>
                 <input
@@ -1067,12 +1065,12 @@ export default function LandingPage() {
                   onChange={(e) =>
                     setLeadForm({ ...leadForm, name: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-panel border border-line text-white placeholder-slate-500 outline-none focus:border-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-mist mb-1.5">
                   Nombre de tu Comercio / Empresa *
                 </label>
                 <input
@@ -1083,14 +1081,14 @@ export default function LandingPage() {
                   onChange={(e) =>
                     setLeadForm({ ...leadForm, business: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-panel border border-line text-white placeholder-slate-500 outline-none focus:border-brand"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-mist mb-1.5">
                   Tu WhatsApp *
                 </label>
                 <input
@@ -1101,12 +1099,12 @@ export default function LandingPage() {
                   onChange={(e) =>
                     setLeadForm({ ...leadForm, whatsapp: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-panel border border-line text-white placeholder-slate-500 outline-none focus:border-brand"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <label className="block text-xs font-semibold text-mist mb-1.5">
                   Modalidad de Interés
                 </label>
                 <select
@@ -1114,7 +1112,7 @@ export default function LandingPage() {
                   onChange={(e) =>
                     setLeadForm({ ...leadForm, interest: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white outline-none focus:border-emerald-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-line text-white outline-none focus:border-brand"
                 >
                   <option value="Tienda Web Pro">Tienda Web Pro</option>
                   <option value="Tienda Web + Bot IA WhatsApp">
@@ -1128,7 +1126,7 @@ export default function LandingPage() {
             </div>
 
             <div className="text-sm">
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-mist mb-1.5">
                 Contanos brevemente sobre tu negocio (opcional)
               </label>
               <textarea
@@ -1138,13 +1136,13 @@ export default function LandingPage() {
                 onChange={(e) =>
                   setLeadForm({ ...leadForm, message: e.target.value })
                 }
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-panel border border-line text-white placeholder-slate-500 outline-none focus:border-brand"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20"
+              className="w-full py-3.5 rounded-xl bg-brand hover:bg-brand-strong text-night font-extrabold text-sm transition cursor-pointer flex items-center justify-center gap-2 shadow-none"
             >
               <Send className="w-4 h-4" />
               <span>Enviar y coordinar demostración</span>
@@ -1154,20 +1152,20 @@ export default function LandingPage() {
       </section>
 
       {/* J. FOOTER */}
-      <footer className="bg-[#05080F] border-t border-white/10 py-12 text-xs text-slate-400">
+      <footer className="bg-[#05080F] border-t border-line py-12 text-xs text-fog">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5 text-white">
-              <div className="w-7 h-7 rounded-lg bg-emerald-500 text-slate-950 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-brand text-night flex items-center justify-center">
                 <Store className="w-4 h-4 stroke-[2.5]" />
               </div>
               <span className="font-extrabold text-sm">MB Software</span>
-              <span className="text-slate-500">·</span>
-              <span className="text-emerald-400 font-semibold">
+              <span className="text-fog">·</span>
+              <span className="text-brand font-semibold">
                 Camaleón Commerce SaaS
               </span>
             </div>
-            <p className="text-slate-500">
+            <p className="text-fog">
               Desarrollo de software comercial, plataformas multi-tenant y
               automatización con IA.
             </p>
@@ -1180,13 +1178,13 @@ export default function LandingPage() {
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-emerald-400 transition"
+              className="hover:text-brand transition"
             >
               WhatsApp: {WHATSAPP_DISPLAY}
             </a>
             <a
               href={`mailto:${CONTACT_EMAIL}`}
-              className="hover:text-emerald-400 transition"
+              className="hover:text-brand transition"
             >
               {CONTACT_EMAIL}
             </a>
@@ -1194,7 +1192,7 @@ export default function LandingPage() {
               href={`https://instagram.com/${INSTAGRAM_HANDLE}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-emerald-400 transition"
+              className="hover:text-brand transition"
             >
               @{INSTAGRAM_HANDLE}
             </a>
@@ -1202,7 +1200,7 @@ export default function LandingPage() {
               href={COMPANY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-emerald-400 transition inline-flex items-center gap-1"
+              className="hover:text-brand transition inline-flex items-center gap-1"
             >
               mbsoftware.com.ar <ExternalLink className="w-3 h-3" />
             </a>

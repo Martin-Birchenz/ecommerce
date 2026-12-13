@@ -34,9 +34,10 @@ export default function ThemeSettings() {
           correo_enabled: Boolean(s.correo_enabled),
           correo_api_key: s.correo_api_key || "",
           correo_agreement: s.correo_agreement || "",
+          weekly_digest: s.weekly_digest === undefined ? true : Boolean(s.weekly_digest),
         });
 
-        let parsedZones = [];
+        let parsedZones;
         try {
           parsedZones =
             typeof s.shipping_zones === "string"
@@ -111,10 +112,10 @@ export default function ThemeSettings() {
   };
 
   if (loading)
-    return <p className="text-sm text-slate-500">Cargando diseño...</p>;
+    return <p className="text-sm text-fog">Cargando diseño...</p>;
   if (!form)
     return (
-      <p className="text-sm text-red-600">
+      <p className="text-sm text-bad">
         No se pudo cargar la configuración de la tienda.
       </p>
     );
@@ -123,32 +124,31 @@ export default function ThemeSettings() {
     <form onSubmit={handleSave} className="max-w-4xl space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Diseño y Marca</h1>
-          <p className="text-sm text-slate-500">
-            Personalizá colores, imágenes, logística automatizada y medios de
-            cobro.
+          <h1 className="text-3xl font-bold tracking-tight">Diseño y cobros</h1>
+          <p className="text-sm text-fog">
+            Cómo se ve tu tienda, cómo cobrás y cómo entregás.
           </p>
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand text-night text-sm font-semibold hover:bg-brand-strong disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
-          {saving ? "Guardando..." : "Guardar Cambios"}
+          {saving ? "Guardando…" : "Guardar cambios"}
         </button>
       </div>
 
       {message && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">
+        <div className="p-3 rounded-xl bg-ok/10 border border-ok/40 text-ok text-sm font-medium">
           {message}
         </div>
       )}
 
       {/* Imágenes de Marca */}
-      <div className="bg-white border rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="bg-panel border rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
-          <label className="block text-xs font-bold uppercase text-slate-500 mb-2">
+          <label className="block text-xs font-bold uppercase text-fog mb-2">
             Logo del Comercio
           </label>
           <div className="flex items-center gap-4">
@@ -159,7 +159,7 @@ export default function ThemeSettings() {
                 className="w-16 h-16 rounded-full object-cover border"
               />
             )}
-            <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50">
+            <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 border rounded-lg text-xs font-semibold hover:bg-raised">
               <Upload className="w-4 h-4" />
               {uploadingField === "logo_url" ? "Subiendo..." : "Subir Logo"}
               <input
@@ -173,7 +173,7 @@ export default function ThemeSettings() {
         </div>
 
         <div>
-          <label className="block text-xs font-bold uppercase text-slate-500 mb-2">
+          <label className="block text-xs font-bold uppercase text-fog mb-2">
             Banner de Portada (Hero)
           </label>
           <div className="flex items-center gap-4">
@@ -184,7 +184,7 @@ export default function ThemeSettings() {
                 className="w-28 h-16 rounded-lg object-cover border"
               />
             )}
-            <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50">
+            <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 border rounded-lg text-xs font-semibold hover:bg-raised">
               <Upload className="w-4 h-4" />
               {uploadingField === "banner_url" ? "Subiendo..." : "Subir Banner"}
               <input
@@ -199,9 +199,9 @@ export default function ThemeSettings() {
       </div>
 
       {/* Paleta Camaleón */}
-      <div className="bg-white border rounded-xl p-5 space-y-4">
-        <h2 className="font-bold text-sm text-slate-900">
-          Paleta de Colores y Tipografía
+      <div className="bg-panel border rounded-xl p-5 space-y-4">
+        <h2 className="font-bold text-sm text-snow">
+          Colores y textos de portada
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           {[
@@ -211,7 +211,7 @@ export default function ThemeSettings() {
             { key: "background_color", label: "Fondo Tienda" },
           ].map((c) => (
             <div key={c.key} className="p-3 border rounded-lg">
-              <span className="block text-xs text-slate-500 mb-1.5">
+              <span className="block text-xs text-fog mb-1.5">
                 {c.label}
               </span>
               <div className="flex items-center gap-2">
@@ -223,7 +223,7 @@ export default function ThemeSettings() {
                   }
                   className="w-8 h-8 rounded cursor-pointer border-0"
                 />
-                <span className="text-xs font-mono text-slate-700">
+                <span className="text-xs font-mono text-mist">
                   {form[c.key]}
                 </span>
               </div>
@@ -233,7 +233,7 @@ export default function ThemeSettings() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Título de Portada
             </label>
             <input
@@ -244,7 +244,7 @@ export default function ThemeSettings() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Subtítulo de Portada
             </label>
             <input
@@ -260,13 +260,13 @@ export default function ThemeSettings() {
       </div>
 
       {/* Contacto y Envíos con Zonas + Correo Argentino / Andreani */}
-      <div className="bg-white border rounded-xl p-5 space-y-4">
-        <h2 className="font-bold text-sm text-slate-900">
+      <div className="bg-panel border rounded-xl p-5 space-y-4">
+        <h2 className="font-bold text-sm text-snow">
           Contacto, Horarios y Logística
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               WhatsApp de Pedidos (ej: 5493435123456)
             </label>
             <input
@@ -279,7 +279,7 @@ export default function ThemeSettings() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Dirección del Local
             </label>
             <input
@@ -290,7 +290,7 @@ export default function ThemeSettings() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Código Postal de Origen (para cotizar envíos)
             </label>
             <input
@@ -304,7 +304,7 @@ export default function ThemeSettings() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Horarios de Atención
             </label>
             <input
@@ -317,7 +317,7 @@ export default function ThemeSettings() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Costo Envío Base / Tarifa Plana ($)
             </label>
             <input
@@ -331,7 +331,7 @@ export default function ThemeSettings() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Envío Gratis a partir de ($ opcional)
             </label>
             <input
@@ -374,16 +374,16 @@ export default function ThemeSettings() {
         {form.delivery_enabled && (
           <div className="border-t pt-4 space-y-4">
             <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-slate-700" />
-              <span className="text-xs font-bold uppercase text-slate-600">
-                Logística Nacional Automatizada (Cotización por CP y Etiquetas)
+              <Truck className="w-4 h-4 text-mist" />
+              <span className="text-xs font-bold uppercase text-mist">
+                Envíos por correo · costo estimado por código postal y etiqueta para imprimir
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Andreani */}
-              <div className="p-4 border rounded-xl space-y-2.5 bg-slate-50/50">
-                <label className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <div className="p-4 border rounded-xl space-y-2.5 bg-raised">
+                <label className="flex items-center gap-2 text-sm font-bold text-snow">
                   <input
                     type="checkbox"
                     checked={form.andreani_enabled}
@@ -402,16 +402,20 @@ export default function ThemeSettings() {
                       onChange={(e) =>
                         setForm({ ...form, andreani_user: e.target.value })
                       }
-                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-panel"
                     />
                     <input
                       type="password"
-                      placeholder="Contraseña API Andreani"
+                      placeholder={
+                        form.has_andreani_password
+                          ? "Contraseña guardada — dejá vacío para mantenerla"
+                          : "Contraseña API Andreani"
+                      }
                       value={form.andreani_password}
                       onChange={(e) =>
                         setForm({ ...form, andreani_password: e.target.value })
                       }
-                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-panel"
                     />
                     <input
                       type="text"
@@ -420,15 +424,15 @@ export default function ThemeSettings() {
                       onChange={(e) =>
                         setForm({ ...form, andreani_contract: e.target.value })
                       }
-                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-panel"
                     />
                   </div>
                 )}
               </div>
 
               {/* Correo Argentino */}
-              <div className="p-4 border rounded-xl space-y-2.5 bg-slate-50/50">
-                <label className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <div className="p-4 border rounded-xl space-y-2.5 bg-raised">
+                <label className="flex items-center gap-2 text-sm font-bold text-snow">
                   <input
                     type="checkbox"
                     checked={form.correo_enabled}
@@ -442,12 +446,16 @@ export default function ThemeSettings() {
                   <div className="space-y-2 pt-1">
                     <input
                       type="password"
-                      placeholder="API Key / Token MiCorreo (opcional para tarifario)"
+                      placeholder={
+                        form.has_correo_api_key
+                          ? "API Key guardada — dejá vacío para mantenerla"
+                          : "API Key / Token MiCorreo (opcional para tarifario)"
+                      }
                       value={form.correo_api_key}
                       onChange={(e) =>
                         setForm({ ...form, correo_api_key: e.target.value })
                       }
-                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-panel"
                     />
                     <input
                       type="text"
@@ -456,7 +464,7 @@ export default function ThemeSettings() {
                       onChange={(e) =>
                         setForm({ ...form, correo_agreement: e.target.value })
                       }
-                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-panel"
                     />
                   </div>
                 )}
@@ -469,19 +477,19 @@ export default function ThemeSettings() {
         {form.delivery_enabled && (
           <div className="border-t pt-4 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-slate-500">
+              <span className="text-xs font-bold uppercase text-fog">
                 Zonas de Envío Locales (Opcional)
               </span>
               <button
                 type="button"
                 onClick={addZone}
-                className="text-xs font-semibold text-blue-600 hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" /> Agregar Zona
               </button>
             </div>
             {zones.length === 0 ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-fog">
                 Si no cargás zonas, se usará la Tarifa Plana o la cotización por
                 Código Postal.
               </p>
@@ -507,7 +515,7 @@ export default function ThemeSettings() {
                     <button
                       type="button"
                       onClick={() => removeZone(idx)}
-                      className="p-1.5 text-slate-400 hover:text-red-600"
+                      className="p-1.5 text-fog hover:text-bad"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -519,9 +527,26 @@ export default function ThemeSettings() {
         )}
       </div>
 
+      {/* Avisos por mail */}
+      <div className="bg-panel border rounded-xl p-5 space-y-2">
+        <h2 className="font-bold text-sm text-snow">Avisos por mail</h2>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={Boolean(form.weekly_digest)}
+            onChange={(e) => setForm({ ...form, weekly_digest: e.target.checked })}
+          />
+          <span>
+            Resumen semanal los lunes
+            <span className="block text-fog text-xs">Cuánto vendiste, qué fue lo más vendido y qué conviene reponer. Llega al mail de la tienda y al del dueño.</span>
+          </span>
+        </label>
+      </div>
+
       {/* Medios de Cobro */}
-      <div className="bg-white border rounded-xl p-5 space-y-4">
-        <h2 className="font-bold text-sm text-slate-900">Medios de Cobro</h2>
+      <div className="bg-panel border rounded-xl p-5 space-y-4">
+        <h2 className="font-bold text-sm text-snow">Medios de cobro</h2>
         <div className="flex flex-wrap gap-6">
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -589,19 +614,23 @@ export default function ThemeSettings() {
 
         {form.mp_enabled && (
           <div className="pt-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
+            <label className="block text-xs font-semibold text-mist mb-1">
               Access Token de Producción de Mercado Pago (APP_USR-...)
             </label>
             <input
               type="password"
-              placeholder="APP_USR-0000000000000000-..."
+              placeholder={
+                form.has_mp_access_token
+                  ? "•••••••• guardado — dejá vacío para mantenerlo"
+                  : "APP_USR-0000000000000000-..."
+              }
               value={form.mp_access_token}
               onChange={(e) =>
                 setForm({ ...form, mp_access_token: e.target.value })
               }
               className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
             />
-            <p className="text-[11px] text-slate-400 mt-1">
+            <p className="text-[11px] text-fog mt-1">
               Obtenelo desde Mercado Pago Developers &rarr; Tus integraciones
               &rarr; Credenciales de producción.
             </p>

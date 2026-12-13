@@ -25,17 +25,35 @@ const createProductSchema = z.object({
     .nonnegative("El precio debe ser mayor o igual a 0"),
   compare_at_price: z.coerce.number().nonnegative().optional().nullable(),
   unit_label: z.string().max(30).trim().default("Unidad"),
+  unit_type: z
+    .enum(["unidad", "kg", "100g", "litro", "metro", "paquete"])
+    .optional(),
+  min_step: z.coerce.number().positive().max(1000).optional(),
   is_featured: z.boolean().optional().default(false),
   is_active: z.boolean().optional().default(true),
   images: z
     .array(
       z.object({
-        image_url: z.string().url("URL de imagen inválida").max(500),
+        image_url: z
+          .string()
+          .max(255)
+          .regex(/^https:\/\/[^\s"'<>]+$/i, "La imagen debe ser una URL https"),
+        public_id: z.string().max(150).optional().nullable(),
         is_primary: z.boolean().optional().default(false),
       }),
     )
     .optional()
     .default([]),
+  // Descuento por cantidad (mayorista): desde X unidades, Y% menos
+  price_tiers: z
+    .array(
+      z.object({
+        min_qty: z.coerce.number().positive("La cantidad mínima tiene que ser mayor a 0").max(100000),
+        discount_pct: z.coerce.number().gt(0, "El descuento tiene que ser mayor a 0").max(90, "Máximo 90%"),
+      }),
+    )
+    .max(5, "Hasta 5 escalones por producto")
+    .optional(),
   variants: z
     .array(variantSchema)
     .min(1, "El producto debe tener al menos una variante o stock inicial"),

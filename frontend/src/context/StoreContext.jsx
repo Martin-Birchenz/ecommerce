@@ -8,15 +8,12 @@ export function StoreProvider({ children }) {
   const { slug } = useParams();
   const [store, setStore] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(Boolean(slug));
+  const [loadError, setError] = useState(null);
+  const error = slug ? loadError : "Tienda no especificada";
 
   useEffect(() => {
-    if (!slug) {
-      setLoading(false);
-      setError("Tienda no especificada");
-      return;
-    }
+    if (!slug) return;
 
     const loadStore = async () => {
       setLoading(true);

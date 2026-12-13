@@ -1,5 +1,8 @@
 const pool = require("../config/db.js");
-const ShippingService = require("../services/shipping.service.js");
+const {
+  toAdminSettings,
+  fromAdminPayload,
+} = require("../utils/settings.mapper.js");
 
 const slugify = (text) =>
   text
@@ -13,9 +16,8 @@ const slugify = (text) =>
 const AdminStoreController = {
   getSettings: async (req, res, next) => {
     try {
-      await ShippingService.ensureShippingSchema();
       const [rows] = await pool.query(
-        `SELECT s.id, s.name, s.slug, s.whatsapp_number, s.address, st.*
+        `SELECT s.id, s.name, s.slug, s.whatsapp_number, s.address, s.email, st.*
          FROM stores s
          INNER JOIN store_settings st ON s.id = st.store_id
          WHERE s.id = ? LIMIT 1`,
@@ -26,147 +28,47 @@ const AdminStoreController = {
           .status(404)
           .json({ success: false, message: "Tienda no encontrada" });
       }
-      res.status(200).json({ success: true, data: rows[0] });
+      res.status(200).json({ success: true, data: toAdminSettings(rows[0]) });
     } catch (error) {
       next(error);
     }
   },
 
   updateSettings: async (req, res, next) => {
+    const connection = await pool.getConnection();
     try {
-      await ShippingService.ensureShippingSchema();
-      const storeId = req.storeId;
-      const {
-        logo_url,
-        banner_url,
-        primary_color,
-        secondary_color,
-        accent_color,
-        background_color,
-        font_family,
-        hero_title,
-        hero_subtitle,
-        whatsapp_number,
-        instagram_url,
-        address,
-        business_hours,
-        mp_enabled,
-        mp_access_token,
-        transfer_enabled,
-        transfer_alias,
-        transfer_cbu,
-        transfer_holder,
-        cash_pickup_enabled,
-        delivery_enabled,
-        pickup_enabled,
-        flat_delivery_cost,
-        free_shipping_min,
-        shipping_zones,
-        origin_postal_code,
-        andreani_enabled,
-        andreani_user,
-        andreani_password,
-        andreani_contract,
-        correo_enabled,
-        correo_api_key,
-        correo_agreement,
-      } = req.body;
+      const { settings, store } = fromAdminPayload(req.body);
 
-      const serializedZones =
-        shipping_zones === undefined
-          ? null
-          : shipping_zones === null
-            ? null
-            : JSON.stringify(shipping_zones);
+      await connection.beginTransaction();
 
-      await pool.query(
-        `UPDATE store_settings SET
-          logo_url = COALESCE(?, logo_url),
-          banner_url = COALESCE(?, banner_url),
-          primary_color = COALESCE(?, primary_color),
-          secondary_color = COALESCE(?, secondary_color),
-          accent_color = COALESCE(?, accent_color),
-          background_color = COALESCE(?, background_color),
-          font_family = COALESCE(?, font_family),
-          hero_title = COALESCE(?, hero_title),
-          hero_subtitle = COALESCE(?, hero_subtitle),
-          whatsapp_number = COALESCE(?, whatsapp_number),
-          instagram_url = COALESCE(?, instagram_url),
-          address = COALESCE(?, address),
-          business_hours = COALESCE(?, business_hours),
-          mp_enabled = COALESCE(?, mp_enabled),
-          mp_access_token = COALESCE(?, mp_access_token),
-          transfer_enabled = COALESCE(?, transfer_enabled),
-          transfer_alias = COALESCE(?, transfer_alias),
-          transfer_cbu = COALESCE(?, transfer_cbu),
-          transfer_holder = COALESCE(?, transfer_holder),
-          cash_pickup_enabled = COALESCE(?, cash_pickup_enabled),
-          delivery_enabled = COALESCE(?, delivery_enabled),
-          pickup_enabled = COALESCE(?, pickup_enabled),
-          flat_delivery_cost = COALESCE(?, flat_delivery_cost),
-          free_shipping_min = ?,
-          shipping_zones = COALESCE(?, shipping_zones),
-          origin_postal_code = COALESCE(?, origin_postal_code),
-          andreani_enabled = COALESCE(?, andreani_enabled),
-          andreani_user = COALESCE(?, andreani_user),
-          andreani_password = COALESCE(?, andreani_password),
-          andreani_contract = COALESCE(?, andreani_contract),
-          correo_enabled = COALESCE(?, correo_enabled),
-          correo_api_key = COALESCE(?, correo_api_key),
-          correo_agreement = COALESCE(?, correo_agreement)
-         WHERE store_id = ?`,
-        [
-          logo_url ?? null,
-          banner_url ?? null,
-          primary_color ?? null,
-          secondary_color ?? null,
-          accent_color ?? null,
-          background_color ?? null,
-          font_family ?? null,
-          hero_title ?? null,
-          hero_subtitle ?? null,
-          whatsapp_number ?? null,
-          instagram_url ?? null,
-          address ?? null,
-          business_hours ?? null,
-          mp_enabled !== undefined ? (mp_enabled ? 1 : 0) : null,
-          mp_access_token !== undefined ? mp_access_token || null : null,
-          transfer_enabled !== undefined ? (transfer_enabled ? 1 : 0) : null,
-          transfer_alias ?? null,
-          transfer_cbu ?? null,
-          transfer_holder ?? null,
-          cash_pickup_enabled !== undefined
-            ? cash_pickup_enabled
-              ? 1
-              : 0
-            : null,
-          delivery_enabled !== undefined ? (delivery_enabled ? 1 : 0) : null,
-          pickup_enabled !== undefined ? (pickup_enabled ? 1 : 0) : null,
-          flat_delivery_cost !== undefined ? Number(flat_delivery_cost) : null,
-          free_shipping_min !== undefined &&
-          free_shipping_min !== "" &&
-          free_shipping_min !== null
-            ? Number(free_shipping_min)
-            : null,
-          serializedZones,
-          origin_postal_code ?? null,
-          andreani_enabled !== undefined ? (andreani_enabled ? 1 : 0) : null,
-          andreani_user ?? null,
-          andreani_password ?? null,
-          andreani_contract ?? null,
-          correo_enabled !== undefined ? (correo_enabled ? 1 : 0) : null,
-          correo_api_key ?? null,
-          correo_agreement ?? null,
-          storeId,
-        ],
-      );
+      const settingCols = Object.keys(settings);
+      if (settingCols.length > 0) {
+        await connection.query(
+          `UPDATE store_settings SET ${settingCols.map((c) => `\`${c}\` = ?`).join(", ")}
+           WHERE store_id = ?`,
+          [...settingCols.map((c) => settings[c]), req.storeId],
+        );
+      }
 
+      const storeCols = Object.keys(store);
+      if (storeCols.length > 0) {
+        await connection.query(
+          `UPDATE stores SET ${storeCols.map((c) => `\`${c}\` = ?`).join(", ")}
+           WHERE id = ?`,
+          [...storeCols.map((c) => store[c]), req.storeId],
+        );
+      }
+
+      await connection.commit();
       res.status(200).json({
         success: true,
         message: "Configuración de tienda actualizada correctamente",
       });
     } catch (error) {
+      await connection.rollback();
       next(error);
+    } finally {
+      connection.release();
     }
   },
 
@@ -254,43 +156,113 @@ const AdminStoreController = {
   getDashboardStats: async (req, res, next) => {
     try {
       const storeId = req.storeId;
+      // La base guarda UTC; el comercio vive en hora argentina (UTC-3, sin horario de verano).
+      const LOCAL = "CONVERT_TZ(created_at, '+00:00', '-03:00')";
+      const TODAY = "DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-03:00'))";
+      const VALID = "status <> 'cancelled'";
 
-      const [orderStats] = await pool.query(
-        `SELECT 
+      const [[orders]] = await pool.query(
+        `SELECT
           COUNT(*) AS total_orders,
-          COALESCE(SUM(CASE WHEN status IN ('paid', 'preparing', 'completed') THEN total_amount ELSE 0 END), 0) AS confirmed_revenue,
-          COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders,
-          COALESCE(SUM(CASE WHEN DATE(created_at) = CURDATE() AND status != 'cancelled' THEN 1 ELSE 0 END), 0) AS today_orders
+          COALESCE(SUM(CASE WHEN status IN ('paid','preparing','completed') THEN total_amount ELSE 0 END), 0) AS confirmed_revenue,
+          COALESCE(SUM(status = 'pending'), 0) AS pending_orders,
+          COALESCE(SUM(status IN ('pending','paid','preparing')), 0) AS to_prepare,
+          COALESCE(SUM(DATE(${LOCAL}) = ${TODAY} AND ${VALID}), 0) AS today_orders,
+          COALESCE(SUM(CASE WHEN DATE(${LOCAL}) = ${TODAY} AND ${VALID} THEN total_amount ELSE 0 END), 0) AS today_revenue,
+          COALESCE(SUM(CASE WHEN DATE(${LOCAL}) = ${TODAY} - INTERVAL 7 DAY AND ${VALID} THEN total_amount ELSE 0 END), 0) AS same_day_last_week_revenue,
+          COALESCE(AVG(CASE WHEN DATE(${LOCAL}) > ${TODAY} - INTERVAL 7 DAY AND ${VALID} THEN total_amount END), 0) AS avg_ticket_7d
          FROM orders
          WHERE store_id = ?`,
         [storeId],
       );
 
-      const [productStats] = await pool.query(
-        `SELECT 
-          COUNT(DISTINCT p.id) AS total_products,
-          COALESCE(SUM(CASE WHEN p.is_active = 1 THEN 1 ELSE 0 END), 0) AS active_products
-         FROM products p
-         WHERE p.store_id = ?`,
+      const [dailyRows] = await pool.query(
+        `SELECT DATE_FORMAT(DATE(${LOCAL}), '%Y-%m-%d') AS day, SUM(total_amount) AS revenue, COUNT(*) AS orders
+         FROM orders
+         WHERE store_id = ? AND ${VALID} AND DATE(${LOCAL}) > ${TODAY} - INTERVAL 14 DAY
+         GROUP BY day`,
+        [storeId],
+      );
+      const [[{ today }]] = await pool.query(
+        `SELECT DATE_FORMAT(${TODAY}, '%Y-%m-%d') AS today`,
+      );
+      const byDay = new Map(dailyRows.map((r) => [r.day, r]));
+      const daily = [];
+      for (let i = 13; i >= 0; i -= 1) {
+        const d = new Date(`${today}T12:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        const row = byDay.get(key);
+        daily.push({
+          day: key,
+          revenue: row ? Number(row.revenue) : 0,
+          orders: row ? Number(row.orders) : 0,
+        });
+      }
+
+      const [toPrepare] = await pool.query(
+        `SELECT id, order_number, customer_name, status, payment_method, total_amount,
+                CASE WHEN delivery_method = 'pickup' THEN 'pickup' ELSE 'delivery' END AS delivery_type,
+                shipping_carrier, created_at
+         FROM orders
+         WHERE store_id = ? AND status IN ('pending','paid','preparing')
+         ORDER BY created_at ASC
+         LIMIT 6`,
+        [storeId],
+      );
+
+      const [[products]] = await pool.query(
+        `SELECT COUNT(*) AS total_products, COALESCE(SUM(is_active = 1), 0) AS active_products
+         FROM products WHERE store_id = ?`,
         [storeId],
       );
 
       const [lowStockItems] = await pool.query(
-        `SELECT pv.id AS variant_id, p.name AS product_name, pv.attribute_value, pv.stock, pv.min_stock_alert
+        `SELECT pv.id AS variant_id, p.id AS product_id, p.name AS product_name, pv.attribute_value,
+                pv.stock, pv.min_stock_alert, p.unit_type
          FROM product_variants pv
          INNER JOIN products p ON pv.product_id = p.id
          WHERE pv.store_id = ? AND p.is_active = 1 AND pv.is_active = 1 AND pv.stock <= pv.min_stock_alert
          ORDER BY pv.stock ASC
-         LIMIT 10`,
+         LIMIT 8`,
         [storeId],
       );
+
+      const [[setup]] = await pool.query(
+        `SELECT st.logo_url, st.transfer_enabled, st.mp_enabled, st.mp_access_token IS NOT NULL AND st.mp_access_token <> '' AS has_mp,
+                st.cash_pickup_enabled, s.plan_status,
+                DATE_FORMAT(s.paid_until, '%Y-%m-%d') AS paid_until,
+                DATEDIFF(s.paid_until, ${TODAY}) AS days_left
+         FROM store_settings st INNER JOIN stores s ON s.id = st.store_id
+         WHERE st.store_id = ?`,
+        [storeId],
+      );
+
+      const checklist = [
+        { key: "products", label: "Cargá tu primer producto", done: Number(products.active_products) > 0, to: "/admin/products" },
+        { key: "logo", label: "Subí el logo de tu comercio", done: Boolean(setup?.logo_url), to: "/admin/design" },
+        { key: "payments", label: "Activá al menos un medio de pago", done: Boolean(setup?.transfer_enabled || setup?.cash_pickup_enabled || (setup?.mp_enabled && setup?.has_mp)), to: "/admin/design" },
+        { key: "mercadopago", label: "Conectá Mercado Pago para cobrar con tarjeta", done: Boolean(setup?.mp_enabled && setup?.has_mp), to: "/admin/design" },
+        { key: "first_order", label: "Recibí tu primer pedido", done: Number(orders.total_orders) > 0, to: "/admin/orders" },
+      ];
 
       res.status(200).json({
         success: true,
         data: {
-          orders: orderStats[0],
-          products: productStats[0],
+          orders: Object.fromEntries(
+            Object.entries(orders).map(([k, v]) => [k, Number(v)]),
+          ),
+          products: { total_products: Number(products.total_products), active_products: Number(products.active_products) },
+          daily,
+          toPrepare,
           lowStockItems,
+          checklist,
+          plan_status: setup?.plan_status || null,
+          plan: {
+            status: setup?.plan_status || null,
+            paid_until: setup?.paid_until || null,
+            days_left: setup?.days_left ?? null,
+          },
         },
       });
     } catch (error) {
