@@ -9,6 +9,7 @@ import {
   Percent,
   Minus,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import api from "../../config/api.js";
 
 const emptyProductForm = {
@@ -117,6 +118,17 @@ export default function Products() {
   useEffect(() => {
     loadAll();
   }, []);
+
+  // "Nuevo producto" desde la barra superior del panel abre el formulario acá.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantsNew = searchParams.get("nuevo") === "1";
+  useEffect(() => {
+    if (!wantsNew || loading) return;
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForm({ ...emptyProductForm, category_id: categories[0]?.id || "" });
+    setShowModal(true);
+  }, [wantsNew, loading, categories, setSearchParams]);
 
   const handleQuickStockDelta = async (variantId, delta) => {
     setUpdatingVariantId(variantId);

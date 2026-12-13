@@ -156,43 +156,106 @@ const AdminStoreController = {
   getDashboardStats: async (req, res, next) => {
     try {
       const storeId = req.storeId;
+      // La base guarda UTC; el comercio vive en hora argentina (UTC-3, sin horario de verano).
+      const LOCAL = "CONVERT_TZ(created_at, '+00:00', '-03:00')";
+      const TODAY = "DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-03:00'))";
+      const VALID = "status <> 'cancelled'";
 
-      const [orderStats] = await pool.query(
-        `SELECT 
+      const [[orders]] = await pool.query(
+        `SELECT
           COUNT(*) AS total_orders,
-          COALESCE(SUM(CASE WHEN status IN ('paid', 'preparing', 'completed') THEN total_amount ELSE 0 END), 0) AS confirmed_revenue,
-          COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders,
-          COALESCE(SUM(CASE WHEN DATE(created_at) = CURDATE() AND status != 'cancelled' THEN 1 ELSE 0 END), 0) AS today_orders
+          COALESCE(SUM(CASE WHEN status IN ('paid','preparing','completed') THEN total_amount ELSE 0 END), 0) AS confirmed_revenue,
+          COALESCE(SUM(status = 'pending'), 0) AS pending_orders,
+          COALESCE(SUM(status IN ('pending','paid','preparing')), 0) AS to_prepare,
+          COALESCE(SUM(DATE(${LOCAL}) = ${TODAY} AND ${VALID}), 0) AS today_orders,
+          COALESCE(SUM(CASE WHEN DATE(${LOCAL}) = ${TODAY} AND ${VALID} THEN total_amount ELSE 0 END), 0) AS today_revenue,
+          COALESCE(SUM(CASE WHEN DATE(${LOCAL}) = ${TODAY} - INTERVAL 7 DAY AND ${VALID} THEN total_amount ELSE 0 END), 0) AS same_day_last_week_revenue,
+          COALESCE(AVG(CASE WHEN DATE(${LOCAL}) > ${TODAY} - INTERVAL 7 DAY AND ${VALID} THEN total_amount END), 0) AS avg_ticket_7d
          FROM orders
          WHERE store_id = ?`,
         [storeId],
       );
 
-      const [productStats] = await pool.query(
-        `SELECT 
-          COUNT(DISTINCT p.id) AS total_products,
-          COALESCE(SUM(CASE WHEN p.is_active = 1 THEN 1 ELSE 0 END), 0) AS active_products
-         FROM products p
-         WHERE p.store_id = ?`,
+      const [dailyRows] = await pool.query(
+        `SELECT DATE_FORMAT(DATE(${LOCAL}), '%Y-%m-%d') AS day, SUM(total_amount) AS revenue, COUNT(*) AS orders
+         FROM orders
+         WHERE store_id = ? AND ${VALID} AND DATE(${LOCAL}) > ${TODAY} - INTERVAL 14 DAY
+         GROUP BY day`,
+        [storeId],
+      );
+      const [[{ today }]] = await pool.query(
+        `SELECT DATE_FORMAT(${TODAY}, '%Y-%m-%d') AS today`,
+      );
+      const byDay = new Map(dailyRows.map((r) => [r.day, r]));
+      const daily = [];
+      for (let i = 13; i >= 0; i -= 1) {
+        const d = new Date(`${today}T12:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        const row = byDay.get(key);
+        daily.push({
+          day: key,
+          revenue: row ? Number(row.revenue) : 0,
+          orders: row ? Number(row.orders) : 0,
+        });
+      }
+
+      const [toPrepare] = await pool.query(
+        `SELECT id, order_number, customer_name, status, payment_method, total_amount,
+                CASE WHEN delivery_method = 'pickup' THEN 'pickup' ELSE 'delivery' END AS delivery_type,
+                shipping_carrier, created_at
+         FROM orders
+         WHERE store_id = ? AND status IN ('pending','paid','preparing')
+         ORDER BY created_at ASC
+         LIMIT 6`,
+        [storeId],
+      );
+
+      const [[products]] = await pool.query(
+        `SELECT COUNT(*) AS total_products, COALESCE(SUM(is_active = 1), 0) AS active_products
+         FROM products WHERE store_id = ?`,
         [storeId],
       );
 
       const [lowStockItems] = await pool.query(
-        `SELECT pv.id AS variant_id, p.name AS product_name, pv.attribute_value, pv.stock, pv.min_stock_alert
+        `SELECT pv.id AS variant_id, p.id AS product_id, p.name AS product_name, pv.attribute_value,
+                pv.stock, pv.min_stock_alert, p.unit_type
          FROM product_variants pv
          INNER JOIN products p ON pv.product_id = p.id
          WHERE pv.store_id = ? AND p.is_active = 1 AND pv.is_active = 1 AND pv.stock <= pv.min_stock_alert
          ORDER BY pv.stock ASC
-         LIMIT 10`,
+         LIMIT 8`,
         [storeId],
       );
+
+      const [[setup]] = await pool.query(
+        `SELECT st.logo_url, st.transfer_enabled, st.mp_enabled, st.mp_access_token IS NOT NULL AND st.mp_access_token <> '' AS has_mp,
+                st.cash_pickup_enabled, s.plan_status
+         FROM store_settings st INNER JOIN stores s ON s.id = st.store_id
+         WHERE st.store_id = ?`,
+        [storeId],
+      );
+
+      const checklist = [
+        { key: "products", label: "Cargá tu primer producto", done: Number(products.active_products) > 0, to: "/admin/products" },
+        { key: "logo", label: "Subí el logo de tu comercio", done: Boolean(setup?.logo_url), to: "/admin/design" },
+        { key: "payments", label: "Activá al menos un medio de pago", done: Boolean(setup?.transfer_enabled || setup?.cash_pickup_enabled || (setup?.mp_enabled && setup?.has_mp)), to: "/admin/design" },
+        { key: "mercadopago", label: "Conectá Mercado Pago para cobrar con tarjeta", done: Boolean(setup?.mp_enabled && setup?.has_mp), to: "/admin/design" },
+        { key: "first_order", label: "Recibí tu primer pedido", done: Number(orders.total_orders) > 0, to: "/admin/orders" },
+      ];
 
       res.status(200).json({
         success: true,
         data: {
-          orders: orderStats[0],
-          products: productStats[0],
+          orders: Object.fromEntries(
+            Object.entries(orders).map(([k, v]) => [k, Number(v)]),
+          ),
+          products: { total_products: Number(products.total_products), active_products: Number(products.active_products) },
+          daily,
+          toPrepare,
           lowStockItems,
+          checklist,
+          plan_status: setup?.plan_status || null,
         },
       });
     } catch (error) {

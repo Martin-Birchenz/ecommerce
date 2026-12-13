@@ -1,5 +1,41 @@
 @import "tailwindcss";
 
+/* Sistema visual del panel (dirección C · Nocturno). La tienda pública usa los
+   colores de cada comercio; estos tokens son del panel, login y superadmin. */
+@theme {
+  --color-night: #0b0d12;
+  --color-panel: #151821;
+  --color-raised: #1c2030;
+  --color-line: #232734;
+  --color-line-soft: #1e2230;
+  --color-fog: #9ba1ae;
+  --color-mist: #c5c9d3;
+  --color-snow: #e9ebf0;
+  --color-brand: #f5b544;
+  --color-brand-strong: #ffd08a;
+  --color-ok: #7fd8a6;
+  --color-warn: #f5b544;
+  --color-bad: #ff8a80;
+  --font-display: "Sora", system-ui, sans-serif;
+  --font-ui: "Manrope", system-ui, sans-serif;
+}
+
+.panel-root {
+  background: var(--color-night);
+  color: var(--color-snow);
+  font-family: var(--font-ui);
+  color-scheme: dark;
+}
+.panel-root h1,
+.panel-root h2,
+.panel-root h3 {
+  font-family: var(--font-display);
+}
+.panel-root :focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 :root {
   --color-primary: #111827;
   --color-secondary: #4f46e5;
