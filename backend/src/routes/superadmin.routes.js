@@ -19,5 +19,8 @@ router.post(
 
 router.patch("/stores/:id/status", SuperAdminController.toggleStoreStatus);
 router.post("/stores/:id/impersonate", SuperAdminController.impersonateStore);
+router.post("/stores/:id/payments", SuperAdminController.registerPayment);
+router.get("/stores/:id/payments", SuperAdminController.listPayments);
+router.patch("/stores/:id/billing", SuperAdminController.updateBilling);
 
 module.exports = router;

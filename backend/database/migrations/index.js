@@ -100,6 +100,30 @@ const MIGRATIONS = [
       },
     ],
   },
+  {
+    id: "005_abonos_mensuales",
+    steps: [
+      addColumn("stores", "monthly_fee", "DECIMAL(10,2) NULL"),
+      addColumn("stores", "paid_until", "DATE NULL"),
+      {
+        description: "Crear tabla store_payments (historial de abonos)",
+        check: ({ tableExists }) => tableExists("store_payments"),
+        sql: `CREATE TABLE store_payments (
+          id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          store_id INT NOT NULL,
+          amount DECIMAL(10,2) NULL,
+          months INT NOT NULL,
+          paid_until_before DATE NULL,
+          paid_until_after DATE NOT NULL,
+          note VARCHAR(255) NULL,
+          created_by INT NULL,
+          created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+          KEY idx_store_payments_store (store_id, created_at),
+          CONSTRAINT fk_store_payments_store FOREIGN KEY (store_id) REFERENCES stores (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+      },
+    ],
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */

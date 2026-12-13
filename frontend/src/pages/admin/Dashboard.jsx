@@ -126,6 +126,18 @@ export default function Dashboard() {
         <h1 className="sr-only">Inicio</h1>
       </div>
 
+      {stats.plan?.status === "suspended" ? (
+        <p role="alert" className="m-0 px-5 py-4 rounded-lg bg-bad/10 border border-bad/30 text-sm">
+          <strong>Tu tienda está pausada</strong> y no se ve en internet. Escribinos para reactivarla: tus productos y pedidos siguen guardados.
+        </p>
+      ) : stats.plan?.days_left !== null && stats.plan?.days_left !== undefined && stats.plan.days_left <= 5 ? (
+        <p className="m-0 px-5 py-4 rounded-lg bg-brand/10 border border-brand/30 text-sm">
+          {stats.plan.days_left < 0
+            ? <><strong>Tu abono venció</strong> el {new Date(`${stats.plan.paid_until}T12:00:00`).toLocaleDateString("es-AR", { day: "numeric", month: "long" })}. Escribinos para renovarlo y que tu tienda siga en línea.</>
+            : <><strong>Tu abono vence {stats.plan.days_left === 0 ? "hoy" : `en ${stats.plan.days_left} ${stats.plan.days_left === 1 ? "día" : "días"}`}</strong>. Escribinos para renovarlo.</>}
+        </p>
+      ) : null}
+
       {pendingSteps.length > 0 && (
         <Card className="p-5 flex flex-col md:flex-row md:items-center gap-5">
           <div className="md:w-64 shrink-0">

@@ -230,7 +230,9 @@ const AdminStoreController = {
 
       const [[setup]] = await pool.query(
         `SELECT st.logo_url, st.transfer_enabled, st.mp_enabled, st.mp_access_token IS NOT NULL AND st.mp_access_token <> '' AS has_mp,
-                st.cash_pickup_enabled, s.plan_status
+                st.cash_pickup_enabled, s.plan_status,
+                DATE_FORMAT(s.paid_until, '%Y-%m-%d') AS paid_until,
+                DATEDIFF(s.paid_until, ${TODAY}) AS days_left
          FROM store_settings st INNER JOIN stores s ON s.id = st.store_id
          WHERE st.store_id = ?`,
         [storeId],
@@ -256,6 +258,11 @@ const AdminStoreController = {
           lowStockItems,
           checklist,
           plan_status: setup?.plan_status || null,
+          plan: {
+            status: setup?.plan_status || null,
+            paid_until: setup?.paid_until || null,
+            days_left: setup?.days_left ?? null,
+          },
         },
       });
     } catch (error) {

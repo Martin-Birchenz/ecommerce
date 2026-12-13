@@ -405,6 +405,41 @@ test("cupón: alta, aplicación en el pedido y liberación al cancelar", async (
   assert.equal(c.used_count, 0);
 });
 
+test("abonos: registrar pago extiende el vencimiento y reactiva la tienda", async () => {
+  const su = jwt.sign({ userId: 999997, storeId: null, role: "superadmin" }, process.env.JWT_SECRET);
+  await pool.query("UPDATE stores SET plan_status = 'suspended', is_active = 0, paid_until = NULL WHERE id = ?", [ctx.b.id]);
+
+  const blocked = await call("GET", `/public/${ctx.b.slug}/bootstrap`);
+  assert.equal(blocked.status, 403, "una tienda suspendida no se ve");
+
+  const pay = await call("POST", `/superadmin/stores/${ctx.b.id}/payments`, {
+    token: su,
+    body: { months: 2, amount: 30000, note: "Transferencia" },
+  });
+  assert.equal(pay.status, 200, JSON.stringify(pay.body));
+  assert.equal(pay.body.data.reactivated, true);
+
+  const [[row]] = await pool.query(
+    "SELECT plan_status, DATEDIFF(paid_until, DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-03:00'))) AS d FROM stores WHERE id = ?",
+    [ctx.b.id],
+  );
+  assert.equal(row.plan_status, "active");
+  assert.ok(row.d >= 58 && row.d <= 62, `vence en ~2 meses (fueron ${row.d} días)`);
+
+  const again = await call("POST", `/superadmin/stores/${ctx.b.id}/payments`, { token: su, body: { months: 1 } });
+  assert.equal(again.status, 200);
+  const history = await call("GET", `/superadmin/stores/${ctx.b.id}/payments`, { token: su });
+  assert.equal(history.body.data.length, 2);
+  assert.equal(history.body.data[1].paid_until_after, history.body.data[0].paid_until_before, "el segundo pago parte del vencimiento anterior");
+
+  const list = await call("GET", "/superadmin/stores", { token: su });
+  assert.equal(list.status, 200);
+  assert.ok(list.body.summary.active >= 1);
+
+  const forbidden = await call("POST", `/superadmin/stores/${ctx.b.id}/payments`, { token: ctx.a.token, body: { months: 1 } });
+  assert.equal(forbidden.status, 403, "un comercio no puede registrarse pagos");
+});
+
 test("los errores internos no exponen SQL", async () => {
   const res = await call("GET", "/admin/orders?status=%27", { token: ctx.a.token });
   assert.ok(res.status < 500 || !/SQL|column|syntax/i.test(res.body.message));
