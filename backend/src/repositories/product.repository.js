@@ -53,6 +53,22 @@ const assertCategoryOwnership = async (connection, storeId, data) => {
   }
 };
 
+/** Reemplaza los escalones de descuento por cantidad (si vienen en el payload). */
+const saveTiers = async (connection, storeId, productId, tiers) => {
+  if (!Array.isArray(tiers)) return;
+  await connection.query("DELETE FROM price_tiers WHERE product_id = ? AND store_id = ?", [productId, storeId]);
+  const seen = new Set();
+  for (const t of tiers) {
+    const key = Number(t.min_qty);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    await connection.query(
+      "INSERT INTO price_tiers (store_id, product_id, min_qty, discount_pct) VALUES (?, ?, ?, ?)",
+      [storeId, productId, t.min_qty, t.discount_pct],
+    );
+  }
+};
+
 const ProductRepository = {
   findAllByStore: async (
     storeId,
@@ -102,6 +118,10 @@ const ProductRepository = {
       [storeId, productIds],
     );
 
+    const [tiers] = await pool.query(
+      "SELECT product_id, min_qty, discount_pct FROM price_tiers WHERE store_id = ? AND product_id IN (?) ORDER BY min_qty",
+      [storeId, productIds],
+    );
     const [images] = await pool.query(
       `SELECT * FROM product_images 
        WHERE store_id = ? AND product_id IN (?)
@@ -113,6 +133,9 @@ const ProductRepository = {
       ...withUnitLabel(prod),
       variants: variants.filter((v) => v.product_id === prod.id),
       images: images.filter((img) => img.product_id === prod.id),
+      price_tiers: tiers
+        .filter((t) => t.product_id === prod.id)
+        .map((t) => ({ min_qty: Number(t.min_qty), discount_pct: Number(t.discount_pct) })),
     }));
   },
 
@@ -183,6 +206,7 @@ const ProductRepository = {
         }
       }
 
+      await saveTiers(connection, storeId, productId, data.price_tiers);
       await connection.commit();
       return productId;
     } catch (error) {
@@ -338,6 +362,7 @@ const ProductRepository = {
         }
       }
 
+      await saveTiers(connection, storeId, productId, data.price_tiers);
       await connection.commit();
       return true;
     } catch (error) {

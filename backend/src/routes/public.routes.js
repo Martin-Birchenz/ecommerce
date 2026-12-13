@@ -9,6 +9,7 @@ const OrderController = require("../controllers/order.controller.js");
 const CouponController = require("../controllers/coupon.controller.js");
 
 const { rateLimit } = require("../utils/http.js");
+const ShareController = require("../controllers/share.controller.js");
 
 // Todas las rutas acá adentro pasan primero por resolveTenant
 router.use(resolveTenant);
@@ -40,6 +41,7 @@ router.post(
   OrderController.createMercadoPagoPreference,
 );
 router.get("/track/:token", couponLimiter, OrderController.trackPublicOrder);
+router.get("/share", ShareController.storePreview);
 router.post("/coupons/validate", couponLimiter, CouponController.validatePublicCoupon);
 router.post("/shipping/quote", couponLimiter, OrderController.quotePublicShipping);
 

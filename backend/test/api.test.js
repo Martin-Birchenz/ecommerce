@@ -634,3 +634,101 @@ test("subir un archivo que no es imagen se rechaza antes de llegar a Cloudinary"
   });
   assert.equal(res.status, 400);
 });
+
+test("mayorista: descuento por cantidad sumando opciones del mismo producto", async () => {
+  const create = await call("POST", "/admin/products", {
+    token: ctx.a.token,
+    body: {
+      category_id: ctx.a.categoryId,
+      name: "Gaseosa 2,25 L",
+      base_price: 2000,
+      price_tiers: [{ min_qty: 6, discount_pct: 10 }, { min_qty: 12, discount_pct: 15 }],
+      variants: [
+        { attribute_name: "Sabor", attribute_value: "Cola", stock: 30 },
+        { attribute_name: "Sabor", attribute_value: "Lima", stock: 30 },
+      ],
+    },
+  });
+  assert.equal(create.status, 201, JSON.stringify(create.body));
+  const list = await call("GET", `/public/${ctx.a.slug}/products`);
+  const prod = list.body.data.find((p) => p.id === create.body.data.id);
+  assert.deepEqual(prod.price_tiers, [{ min_qty: 6, discount_pct: 10 }, { min_qty: 12, discount_pct: 15 }]);
+  const [cola, lima] = prod.variants;
+  ctx.a.tierVariants = [cola.id, lima.id];
+
+  const base = { customer_name: "Kiosco", customer_phone: "3434000020", delivery_type: "pickup", payment_method: "transfer" };
+  const five = await call("POST", `/public/${ctx.a.slug}/orders`, { body: { ...base, items: [{ variant_id: cola.id, quantity: 5 }] } });
+  assert.equal(five.body.data.total_amount, 10000, "5 u. sin descuento");
+  const six = await call("POST", `/public/${ctx.a.slug}/orders`, {
+    body: { ...base, items: [{ variant_id: cola.id, quantity: 3 }, { variant_id: lima.id, quantity: 3 }] },
+  });
+  assert.equal(six.body.data.total_amount, 10800, "3 + 3 del mismo producto = 6 u. → 10%");
+  const twelve = await call("POST", `/public/${ctx.a.slug}/orders`, { body: { ...base, items: [{ variant_id: lima.id, quantity: 12 }] } });
+  assert.equal(twelve.body.data.total_amount, 20400, "12 u. → 15%");
+  for (const o of [five, six, twelve]) {
+    await call("PATCH", `/admin/orders/${o.body.data.id}/status`, { token: ctx.a.token, body: { status: "cancelled" } });
+  }
+});
+
+test("mostrador: descuenta del mismo stock, queda entregada y no manda mails", async () => {
+  MailService.outbox.length = 0;
+  const [cola] = ctx.a.tierVariants;
+  const [[before]] = await pool.query("SELECT stock FROM product_variants WHERE id = ?", [cola]);
+  const sale = await call("POST", "/admin/counter-sales", {
+    token: ctx.a.staffToken,
+    body: { items: [{ variant_id: cola, quantity: 2 }], payment_method: "card", discount_amount: 500 },
+  });
+  assert.equal(sale.status, 201, JSON.stringify(sale.body));
+  assert.equal(sale.body.data.total_amount, 3500);
+  const [[after]] = await pool.query("SELECT stock FROM product_variants WHERE id = ?", [cola]);
+  assert.equal(Number(after.stock), Number(before.stock) - 2);
+  const [[o]] = await pool.query("SELECT status, channel, payment_method, created_by FROM orders WHERE id = ?", [sale.body.data.id]);
+  assert.deepEqual({ ...o }, { status: "completed", channel: "counter", payment_method: "card", created_by: ctx.a.staffId });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(MailService.outbox.length, 0);
+
+  const tooMuch = await call("POST", "/admin/counter-sales", {
+    token: ctx.a.token,
+    body: { items: [{ variant_id: cola, quantity: 9999 }], payment_method: "cash_pickup" },
+  });
+  assert.equal(tooMuch.status, 409);
+  const otherStore = await call("POST", "/admin/counter-sales", {
+    token: ctx.b.token,
+    body: { items: [{ variant_id: cola, quantity: 1 }], payment_method: "cash_pickup" },
+  });
+  assert.equal(otherStore.status, 400, "no vende variantes de otra tienda");
+});
+
+test("vista previa para WhatsApp: título, precio e imagen escapados", async () => {
+  await pool.query("UPDATE products SET name = ? WHERE id = ?", ['Malbec "Reserva" <b>', ctx.a.productId]);
+  const [[p]] = await pool.query("SELECT slug FROM products WHERE id = ?", [ctx.a.productId]);
+  await pool.query("UPDATE products SET is_active = 1 WHERE id = ?", [ctx.a.productId]);
+  const res = await fetch(`${base}/public/${ctx.a.slug}/share?producto=${p.slug}`);
+  const html = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(html.includes('property="og:title"'));
+  assert.ok(html.includes("Malbec &quot;Reserva&quot; &lt;b&gt;"), "escapado");
+  assert.ok(!html.includes("<b>"));
+  assert.ok(html.includes("por unidad"));
+  await pool.query("UPDATE products SET name = 'Malbec Reserva' WHERE id = ?", [ctx.a.productId]);
+});
+
+test("dominio propio: el superadmin lo asigna y la tienda se resuelve por dominio", async () => {
+  const su = jwt.sign({ userId: ctx.suId, storeId: null, role: "superadmin" }, process.env.JWT_SECRET);
+  const domain = `tienda-${suffix}.com.ar`;
+  const set = await call("PATCH", `/superadmin/stores/${ctx.a.id}/domain`, { token: su, body: { custom_domain: `https://www.${domain}/` } });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal(set.body.data.custom_domain, domain);
+  const dup = await call("PATCH", `/superadmin/stores/${ctx.b.id}/domain`, { token: su, body: { custom_domain: domain } });
+  assert.equal(dup.status, 409);
+  const bad = await call("PATCH", `/superadmin/stores/${ctx.b.id}/domain`, { token: su, body: { custom_domain: "no es un dominio" } });
+  assert.equal(bad.status, 400);
+
+  const resolved = await call("GET", `/domains/resolve?host=www.${domain}`);
+  assert.equal(resolved.body.data.slug, ctx.a.slug);
+  assert.equal((await call("GET", "/domains/resolve?host=otro.com")).status, 404);
+
+  const cors = await fetch(`${base}/health`, { headers: { origin: `https://${domain}` } });
+  assert.equal(cors.headers.get("access-control-allow-origin"), `https://${domain}`, "CORS acepta el dominio de la tienda");
+  await call("PATCH", `/superadmin/stores/${ctx.a.id}/domain`, { token: su, body: { custom_domain: "" } });
+});

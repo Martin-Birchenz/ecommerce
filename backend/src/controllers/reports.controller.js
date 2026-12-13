@@ -114,7 +114,7 @@ const ReportsController = {
         [req.storeId, days],
       );
       const STATUS = { pending: "Nuevo", paid: "Pagado", preparing: "Preparando", completed: "Entregado", cancelled: "Cancelado" };
-      const PAY = { mercadopago: "Mercado Pago", transfer: "Transferencia", cash_pickup: "Efectivo", whatsapp: "A coordinar" };
+      const PAY = { mercadopago: "Mercado Pago", transfer: "Transferencia", cash_pickup: "Efectivo", card: "Tarjeta", whatsapp: "A coordinar" };
       const num = (v) => String(Number(v || 0)).replace(".", ",");
       const csv = toCsv([
         ["Pedido", "Fecha", "Estado", "Cliente", "Teléfono", "Email", "Pago", "Entrega", "Dirección", "Productos", "Subtotal", "Descuento", "Cupón", "Envío", "Total"],

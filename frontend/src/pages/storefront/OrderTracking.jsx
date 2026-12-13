@@ -8,7 +8,7 @@ import { formatQty, money } from "../../utils/units.js";
 const PAYMENT = {
   mercadopago: "Mercado Pago",
   transfer: "Transferencia",
-  cash_pickup: "Efectivo",
+  cash_pickup: "Efectivo", card: "Tarjeta",
   whatsapp: "A coordinar",
 };
 const CARRIER = { andreani: "Andreani", correo_argentino: "Correo Argentino", propio: "Envío propio" };

@@ -152,6 +152,33 @@ const MIGRATIONS = [
       addColumn("users", "last_login_at", "TIMESTAMP NULL"),
     ],
   },
+  {
+    id: "009_mostrador_y_mayoristas",
+    steps: [
+      addColumn("orders", "channel", "ENUM('web','counter') NOT NULL DEFAULT 'web'"),
+      addColumn("orders", "created_by", "INT NULL"),
+      {
+        description: "Agregar 'card' (débito/crédito en el local) al enum orders.payment_method",
+        check: async ({ enumValues }) => (await enumValues("orders", "payment_method")).includes("card"),
+        sql: "ALTER TABLE orders MODIFY payment_method ENUM('whatsapp','transfer','mercadopago','cash_pickup','card') NOT NULL DEFAULT 'whatsapp'",
+      },
+      {
+        description: "Crear tabla price_tiers (descuento por cantidad)",
+        check: ({ tableExists }) => tableExists("price_tiers"),
+        sql: `CREATE TABLE price_tiers (
+          id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          store_id INT NOT NULL,
+          product_id INT NOT NULL,
+          min_qty DECIMAL(10,3) NOT NULL,
+          discount_pct DECIMAL(5,2) NOT NULL,
+          UNIQUE KEY uq_price_tier (product_id, min_qty),
+          KEY idx_price_tiers_store (store_id),
+          CONSTRAINT fk_price_tiers_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+          CONSTRAINT fk_price_tiers_store FOREIGN KEY (store_id) REFERENCES stores (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+      },
+    ],
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */

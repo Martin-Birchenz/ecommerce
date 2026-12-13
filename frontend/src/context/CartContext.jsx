@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { isCountable, snapToStep, stepOf } from "../utils/units.js";
+import { isCountable, priceCart, snapToStep, stepOf } from "../utils/units.js";
 
 const CartContext = createContext(null);
 
@@ -54,6 +54,7 @@ export function CartProvider({ children }) {
           name: product.name,
           variant_label: `${variant.attribute_name}: ${variant.attribute_value}`,
           unit_price: unitPrice,
+          price_tiers: product.price_tiers || [],
           unit_type: product.unit_type,
           min_step: step,
           max_stock: Number(variant.stock),
@@ -82,10 +83,9 @@ export function CartProvider({ children }) {
 
   const clearCart = () => setItems([]);
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.unit_price * item.quantity,
-    0,
-  );
+  // Precios con descuento por cantidad, calculados igual que en el servidor
+  const pricedItems = priceCart(items);
+  const subtotal = Number(pricedItems.reduce((sum, item) => sum + item.line_total, 0).toFixed(2));
   // Piezas para lo que se cuenta por unidad; 1 por línea para lo que se vende por peso o medida
   const totalCount = items.reduce(
     (sum, item) => sum + (isCountable(item.unit_type) ? item.quantity : 1),
@@ -95,7 +95,7 @@ export function CartProvider({ children }) {
   return (
     <CartContext.Provider
       value={{
-        items,
+        items: pricedItems,
         isOpen,
         setIsOpen,
         addItem,

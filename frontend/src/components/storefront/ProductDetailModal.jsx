@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Minus, Plus, Share2 } from "lucide-react";
 import { useCart } from "../../context/CartContext.jsx";
-import { formatQty, money, priceOf, snapToStep, stepOf, unitLabel } from "../../utils/units.js";
+import { formatQty, money, priceOf, snapToStep, stepOf, tierPct, unitLabel } from "../../utils/units.js";
 
 export default function ProductDetailModal({ product, onClose }) {
   if (!product) return null;
@@ -41,6 +41,9 @@ function ProductDetail({ product, onClose }) {
   const isOutOfStock = maxStock < step;
   const comparePrice = product.compare_at_price ? Number(product.compare_at_price) : null;
   const hasDiscount = comparePrice && comparePrice > unitPrice;
+  const tiers = product.price_tiers || [];
+  const pct = tierPct(tiers, quantity);
+  const lineTotal = Number((unitPrice * (1 - pct / 100) * quantity).toFixed(2));
 
   const change = (delta) =>
     setQuantity((q) => Math.min(maxStock, Math.max(step, snapToStep(q + delta, step))));
@@ -136,6 +139,20 @@ function ProductDetail({ product, onClose }) {
             </p>
           </div>
 
+          {tiers.length > 0 && (
+            <div className="rounded-md border border-current/15 p-3 text-sm">
+              <p className="m-0 font-semibold">Precio por cantidad</p>
+              <ul className="m-0 mt-1 p-0 list-none space-y-0.5">
+                {tiers.map((t) => (
+                  <li key={t.min_qty} className={pct === t.discount_pct ? "font-bold" : "opacity-75"}>
+                    Desde {formatQty(t.min_qty, product.unit_type)}: {money(unitPrice * (1 - t.discount_pct / 100))} por {unitLabel(product.unit_type)} (−{t.discount_pct}%)
+                  </li>
+                ))}
+              </ul>
+              <p className="m-0 mt-1 text-xs opacity-60">Se suman todas las opciones de este producto.</p>
+            </div>
+          )}
+
           {product.description && (
             <p className="m-0 text-sm leading-relaxed opacity-80 whitespace-pre-line">{product.description}</p>
           )}
@@ -208,7 +225,7 @@ function ProductDetail({ product, onClose }) {
               className="h-12 rounded-full text-white font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 cursor-pointer"
               style={{ backgroundColor: "var(--color-primary, #111827)" }}
             >
-              Agregar al pedido · {money(unitPrice * quantity)}
+              Agregar al pedido · {money(lineTotal)}
             </button>
             <button
               type="button"

@@ -1,5 +1,7 @@
 const express = require("express");
 const cors = require("cors");
+const ShareController = require("./controllers/share.controller.js");
+const pool = require("./config/db.js");
 require("dotenv").config();
 
 const publicRoutes = require("./routes/public.routes.js");
@@ -40,6 +42,21 @@ const previewPatterns = allowedOrigins
   .filter(Boolean)
   .map(([, project]) => new RegExp(`^https:\\/\\/${project}-[a-z0-9-]+\\.vercel\\.app$`, "i"));
 
+// Dominios propios de las tiendas: se leen de la base y se refrescan cada minuto
+let storeDomains = new Set();
+const refreshStoreDomains = () =>
+  pool
+    .query("SELECT custom_domain FROM stores WHERE custom_domain IS NOT NULL AND is_active = 1")
+    .then(([rows]) => {
+      storeDomains = new Set(rows.map((r) => r.custom_domain.toLowerCase()));
+    })
+    .catch(() => {});
+const isStoreDomain = (origin) => {
+  const m = /^https:\/\/(?:www\.)?([a-z0-9.-]+)$/i.exec(origin);
+  return Boolean(m && storeDomains.has(m[1].toLowerCase()));
+};
+app.locals.refreshStoreDomains = refreshStoreDomains;
+
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -47,7 +64,8 @@ app.use(
 
       const isAllowed =
         allowedOrigins.includes(origin) ||
-        previewPatterns.some((re) => re.test(origin));
+        previewPatterns.some((re) => re.test(origin)) ||
+        isStoreDomain(origin);
 
       if (isAllowed) {
         return callback(null, true);
@@ -69,6 +87,7 @@ app.get("/api/health", (req, res) => {
 });
 
 // Rutas públicas multi-tenant (/api/public/:slug/...)
+app.get("/api/domains/resolve", ShareController.resolveDomain);
 app.use("/api/public/:slug", publicRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/superadmin", superadminRoutes);

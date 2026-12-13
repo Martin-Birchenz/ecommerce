@@ -10,7 +10,7 @@ const SuperAdminController = {
     try {
       const [stores] = await pool.query(
         `SELECT s.id, s.name, s.slug, s.whatsapp_number, s.email, s.plan_status, s.is_active,
-                s.monthly_fee, DATE_FORMAT(s.paid_until, '%Y-%m-%d') AS paid_until, s.created_at,
+                s.monthly_fee, DATE_FORMAT(s.paid_until, '%Y-%m-%d') AS paid_until, s.created_at, s.custom_domain,
                 DATEDIFF(s.paid_until, ${AR_TODAY}) AS days_left,
                 st.primary_color, st.logo_url,
                 (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id) AS total_products,
@@ -137,6 +137,27 @@ const SuperAdminController = {
         return res.status(404).json({ success: false, message: "Comercio no encontrado" });
       }
       res.status(200).json({ success: true, message: "Abono actualizado" });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // Dominio propio de la tienda (ej. vinotecaelroble.com). Vacío = quitarlo.
+  updateDomain: async (req, res, next) => {
+    try {
+      const raw = String(req.body?.custom_domain || "").trim().toLowerCase()
+        .replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+      if (raw && !/^(?=.{4,150}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(raw)) {
+        return res.status(400).json({ success: false, message: "Dominio inválido (ej.: mitienda.com.ar)" });
+      }
+      try {
+        await pool.query("UPDATE stores SET custom_domain = ? WHERE id = ?", [raw || null, Number(req.params.id)]);
+      } catch (e) {
+        if (e.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, message: "Ese dominio ya está asignado a otra tienda" });
+        throw e;
+      }
+      if (req.app.locals.refreshStoreDomains) await req.app.locals.refreshStoreDomains();
+      res.json({ success: true, data: { custom_domain: raw || null } });
     } catch (error) {
       next(error);
     }

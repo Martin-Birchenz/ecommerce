@@ -16,7 +16,7 @@ const TABS = ["all", "pending", "paid", "preparing", "completed", "cancelled"];
 const PAYMENT = {
   mercadopago: "Mercado Pago",
   transfer: "Transferencia",
-  cash_pickup: "Efectivo",
+  cash_pickup: "Efectivo", card: "Tarjeta",
   whatsapp: "A coordinar",
 };
 
@@ -80,13 +80,16 @@ function OrderRow({ order, onStatus, onLabel, onTracking, busy }) {
           <div className="flex items-center gap-2 text-sm">
             <span className={`w-2 h-2 rounded-full ${st.dot}`} aria-hidden="true" />
             <span className="font-bold">{st.label}</span>
+            {order.channel === "counter" && <span className="px-1.5 py-0.5 rounded bg-raised text-xs text-mist">Mostrador</span>}
             <span className="text-fog">· #{order.order_number} · {when(order.created_at)}</span>
           </div>
           <p className="mt-1.5 text-[15px]">
             <strong className="font-bold">{order.customer_name}</strong>{" "}
-            <a href={`https://wa.me/${String(order.customer_phone).replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="text-fog hover:text-brand">
-              {order.customer_phone}
-            </a>
+            {order.customer_phone && (
+              <a href={`https://wa.me/${String(order.customer_phone).replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="text-fog hover:text-brand">
+                {order.customer_phone}
+              </a>
+            )}
           </p>
           <p className="mt-0.5 text-sm text-mist truncate">
             {isDelivery ? `Envío · ${order.shipping_address || "sin dirección"}` : "Retira en el local"} · {PAYMENT[order.payment_method] || order.payment_method}

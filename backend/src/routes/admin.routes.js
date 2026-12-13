@@ -37,6 +37,7 @@ router.patch("/variants/:variantId/stock", ProductController.updateStock);
 router.patch("/products/:id/toggle", ProductController.toggleFlag);
 
 router.get("/orders", OrderController.getAdminOrders);
+router.post("/counter-sales", OrderController.createCounterSale);
 router.patch(
   "/orders/:id/status",
   validate(updateOrderStatusSchema),

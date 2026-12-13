@@ -99,6 +99,35 @@ const OrderController = {
     }
   },
 
+  // Admin: venta de mostrador
+  createCounterSale: async (req, res, next) => {
+    try {
+      const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      const parsed = items.map((i) => ({
+        variant_id: Number(i.variant_id),
+        quantity: Math.round(Number(i.quantity) * 1000) / 1000,
+      }));
+      if (parsed.length === 0 || parsed.length > 100 || parsed.some((i) => !Number.isInteger(i.variant_id) || !(i.quantity > 0))) {
+        return res.status(400).json({ success: false, message: "Revisá los productos de la venta" });
+      }
+      const method = req.body?.payment_method;
+      if (!["cash_pickup", "transfer", "mercadopago", "card"].includes(method)) {
+        return res.status(400).json({ success: false, message: "Elegí cómo pagó el cliente" });
+      }
+      const sale = await OrderService.createCounterSale(req.storeId, req.user.userId, {
+        items: parsed,
+        payment_method: method,
+        discount_amount: req.body?.discount_amount,
+        customer_name: req.body?.customer_name ? String(req.body.customer_name).trim().slice(0, 120) : null,
+        customer_phone: req.body?.customer_phone ? String(req.body.customer_phone).trim().slice(0, 40) : null,
+        note: req.body?.note ? String(req.body.note).trim().slice(0, 500) : null,
+      });
+      res.status(201).json({ success: true, data: sale });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   // Admin: listar pedidos con paginación, búsqueda y conteo por estado
   getAdminOrders: async (req, res, next) => {
     try {

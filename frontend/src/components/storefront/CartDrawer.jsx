@@ -361,10 +361,11 @@ export default function CartDrawer() {
                     <div className="min-w-0">
                       <p className="font-semibold text-sm leading-snug">{title}</p>
                       <p className="text-xs opacity-70">
-                        {item.variant_label} · {money(item.unit_price)} por {unitLabel(item.unit_type)}
+                        {item.variant_label} · {money(item.unit_final)} por {unitLabel(item.unit_type)}
+                        {item.tier_pct > 0 && <span className="ml-1 font-semibold text-emerald-700">(−{item.tier_pct}% por cantidad)</span>}
                       </p>
                       <p className="text-sm font-bold mt-0.5 tabular-nums">
-                        {money(item.unit_price * item.quantity)}
+                        {money(item.line_total)}
                       </p>
                     </div>
 

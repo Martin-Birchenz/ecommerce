@@ -34,6 +34,7 @@ const emptyProductForm = {
   unit_label: "Unidad",
   unit_type: "unidad",
   min_step: 1,
+  price_tiers: [],
   is_featured: false,
   is_active: true,
   images: [],
@@ -302,6 +303,7 @@ export default function Products() {
       unit_label: prod.unit_label || "Unidad",
       unit_type: prod.unit_type || "unidad",
       min_step: Number(prod.min_step) || 1,
+      price_tiers: (prod.price_tiers || []).map((t) => ({ min_qty: String(t.min_qty), discount_pct: String(t.discount_pct) })),
       is_featured: Boolean(prod.is_featured),
       is_active: Boolean(prod.is_active),
       images: Array.isArray(prod.images) ? prod.images : [],
@@ -400,6 +402,9 @@ export default function Products() {
         unit_label: form.unit_label || "Unidad",
         unit_type: form.unit_type || "unidad",
         min_step: Number(form.min_step) > 0 ? Number(form.min_step) : 1,
+        price_tiers: (form.price_tiers || [])
+          .filter((t) => Number(t.min_qty) > 0 && Number(t.discount_pct) > 0)
+          .map((t) => ({ min_qty: Number(t.min_qty), discount_pct: Number(t.discount_pct) })),
         is_featured: Boolean(form.is_featured),
         is_active: Boolean(form.is_active),
         images: form.images.map((img, i) => ({
@@ -1126,6 +1131,36 @@ export default function Products() {
                 </p>
               </div>
             </div>
+
+            <fieldset className="border border-line rounded-lg p-3 space-y-2">
+              <legend className="px-1 text-xs font-semibold">Precio por cantidad (mayorista)</legend>
+              <p className="m-0 text-[11px] text-fog">
+                Ej.: desde 6 unidades, 10% menos. Se suman todas las opciones del producto. Se aplica en la tienda y en el mostrador.
+              </p>
+              {(form.price_tiers || []).map((t, idx) => (
+                <div key={idx} className="flex items-center gap-2 text-sm">
+                  <span className="text-fog">Desde</span>
+                  <label className="sr-only" htmlFor={`tier-q-${idx}`}>Cantidad mínima</label>
+                  <input id={`tier-q-${idx}`} type="number" min="0.001" step="0.001" value={t.min_qty}
+                    onChange={(e) => setForm({ ...form, price_tiers: form.price_tiers.map((x, i) => (i === idx ? { ...x, min_qty: e.target.value } : x)) })}
+                    className="w-24 px-2 py-1.5 border rounded-lg text-sm" />
+                  <span className="text-fog">{form.unit_type === "unidad" ? "u." : form.unit_type}, descuento</span>
+                  <label className="sr-only" htmlFor={`tier-d-${idx}`}>Porcentaje de descuento</label>
+                  <input id={`tier-d-${idx}`} type="number" min="1" max="90" step="0.5" value={t.discount_pct}
+                    onChange={(e) => setForm({ ...form, price_tiers: form.price_tiers.map((x, i) => (i === idx ? { ...x, discount_pct: e.target.value } : x)) })}
+                    className="w-20 px-2 py-1.5 border rounded-lg text-sm" />
+                  <span className="text-fog">%</span>
+                  <button type="button" aria-label="Quitar escalón" onClick={() => setForm({ ...form, price_tiers: form.price_tiers.filter((_, i) => i !== idx) })} className="ml-auto p-1.5 text-fog hover:text-bad cursor-pointer">
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+              {(form.price_tiers || []).length < 5 && (
+                <button type="button" onClick={() => setForm({ ...form, price_tiers: [...(form.price_tiers || []), { min_qty: "", discount_pct: "" }] })} className="text-xs font-semibold text-brand cursor-pointer">
+                  + Agregar escalón
+                </button>
+              )}
+            </fieldset>
 
             <div>
               <label className="block text-xs font-semibold mb-1">

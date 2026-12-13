@@ -55,6 +55,11 @@ export default function ProductCard({ product, onOpenDetail }) {
               −{discountPercent}%
             </span>
           )}
+          {product.price_tiers?.length > 0 && (
+            <span className="px-2 py-0.5 rounded-sm text-[11px] font-bold bg-white/90 text-black">
+              Mayorista −{Math.max(...product.price_tiers.map((t) => t.discount_pct))}%
+            </span>
+          )}
           {lowStock && (
             <span className="px-2 py-0.5 rounded-sm text-[11px] font-bold bg-white/90 text-[#7C2D12]">
               Quedan pocos

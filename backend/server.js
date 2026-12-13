@@ -75,6 +75,10 @@ const startServer = async () => {
       );
     }
 
+    // Dominios propios de las tiendas para CORS (se refrescan cada minuto)
+    await app.locals.refreshStoreDomains();
+    setInterval(app.locals.refreshStoreDomains, 60 * 1000).unref();
+
     app.listen(PORT, () => {
       console.log(`🚀 API escuchando en el puerto ${PORT}`);
     });

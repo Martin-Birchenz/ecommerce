@@ -15,7 +15,7 @@ const STATUS = {
 const PAYMENT = {
   mercadopago: "Mercado Pago",
   transfer: "transferencia",
-  cash_pickup: "efectivo",
+  cash_pickup: "efectivo", card: "tarjeta",
   whatsapp: "a coordinar",
 };
 

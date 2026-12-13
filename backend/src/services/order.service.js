@@ -41,6 +41,104 @@ const restoreStock = async (connection, storeId, orderId) => {
   );
 };
 
+
+/**
+ * Valida y reserva el stock de los ítems de un pedido dentro de una transacción.
+ * - Ordena por variante para que los bloqueos FOR UPDATE no se crucen (deadlocks).
+ * - Exige que la cantidad respete el mínimo/paso del producto.
+ * - Aplica descuentos por cantidad (price_tiers) sumando todas las opciones del mismo producto.
+ * Lo usan la compra web y la venta de mostrador: un único stock para los dos canales.
+ */
+const reserveItems = async (connection, storeId, items) => {
+  const qtyByVariant = new Map();
+  for (const item of items) {
+    qtyByVariant.set(
+      item.variant_id,
+      Math.round(((qtyByVariant.get(item.variant_id) || 0) + item.quantity) * 1000) / 1000,
+    );
+  }
+  const sortedVariantIds = Array.from(qtyByVariant.keys()).sort((a, b) => a - b);
+
+  const lines = [];
+  for (const variantId of sortedVariantIds) {
+    const requestedQty = qtyByVariant.get(variantId);
+    const [rows] = await connection.query(
+      `SELECT pv.id AS variant_id, pv.stock, pv.price_override, pv.attribute_value, pv.is_active AS variant_active,
+              p.id AS product_id, p.name AS product_name, p.base_price, p.is_active AS product_active,
+              p.unit_type, p.min_step
+       FROM product_variants pv
+       INNER JOIN products p ON pv.product_id = p.id
+       WHERE pv.id = ? AND pv.store_id = ?
+       FOR UPDATE`,
+      [variantId, storeId],
+    );
+    if (rows.length === 0 || !rows[0].variant_active || !rows[0].product_active) {
+      throw httpError(400, `El producto seleccionado ya no está disponible (variante #${variantId})`);
+    }
+    const v = rows[0];
+
+    // Se compara en milésimas para evitar errores de coma flotante (ej. de a 0,1 kg)
+    const stepMilli = Math.max(1, Math.round(Number(v.min_step || 1) * 1000));
+    const qtyMilli = Math.round(requestedQty * 1000);
+    if (qtyMilli < stepMilli || qtyMilli % stepMilli !== 0) {
+      throw httpError(
+        400,
+        `La cantidad de "${v.product_name}" tiene que ser múltiplo de ${Number(v.min_step).toLocaleString("es-AR")}`,
+      );
+    }
+    if (v.stock < requestedQty) {
+      throw httpError(409, `Stock insuficiente para "${v.product_name} (${v.attribute_value})". Disponible: ${v.stock}`);
+    }
+    lines.push({ v, requestedQty });
+  }
+
+  // Descuento por cantidad: se elige el mayor escalón alcanzado por producto
+  const productIds = [...new Set(lines.map((l) => l.v.product_id))];
+  const qtyByProduct = new Map();
+  for (const l of lines) {
+    qtyByProduct.set(l.v.product_id, (qtyByProduct.get(l.v.product_id) || 0) + l.requestedQty);
+  }
+  const discountByProduct = new Map();
+  if (productIds.length > 0) {
+    const [tiers] = await connection.query(
+      "SELECT product_id, min_qty, discount_pct FROM price_tiers WHERE store_id = ? AND product_id IN (?)",
+      [storeId, productIds],
+    );
+    for (const t of tiers) {
+      if (qtyByProduct.get(t.product_id) + 1e-9 >= Number(t.min_qty)) {
+        discountByProduct.set(t.product_id, Math.max(discountByProduct.get(t.product_id) || 0, Number(t.discount_pct)));
+      }
+    }
+  }
+
+  let subtotal = 0;
+  const resolvedItems = [];
+  for (const { v, requestedQty } of lines) {
+    const listPrice = v.price_override !== null ? Number(v.price_override) : Number(v.base_price);
+    const pct = discountByProduct.get(v.product_id) || 0;
+    const unitPrice = Number((listPrice * (1 - pct / 100)).toFixed(2));
+    const lineSubtotal = Number((unitPrice * requestedQty).toFixed(2));
+    subtotal = Number((subtotal + lineSubtotal).toFixed(2));
+    resolvedItems.push({
+      product_id: v.product_id,
+      variant_id: v.variant_id,
+      product_name_snapshot: v.product_name,
+      variant_label_snapshot: v.attribute_value,
+      quantity: requestedQty,
+      unit_type: v.unit_type,
+      unit_price: unitPrice,
+      list_price: listPrice,
+      tier_discount_pct: pct,
+      subtotal: lineSubtotal,
+    });
+    await connection.query(
+      "UPDATE product_variants SET stock = stock - ? WHERE id = ? AND store_id = ?",
+      [requestedQty, v.variant_id, storeId],
+    );
+  }
+  return { resolvedItems, subtotal };
+};
+
 const OrderService = {
   createOrder: async (storeId, payload) => {
     const connection = await pool.getConnection();
@@ -91,92 +189,9 @@ const OrderService = {
         throw httpError(400, "Este comercio no ofrece retiro en el local");
       }
 
-      // 2. Agrupar y ordenar variant_ids para evitar deadlocks en FOR UPDATE
-      const qtyByVariant = new Map();
-      for (const item of payload.items) {
-        qtyByVariant.set(
-          item.variant_id,
-          Math.round(((qtyByVariant.get(item.variant_id) || 0) + item.quantity) * 1000) / 1000,
-        );
-      }
-      const sortedVariantIds = Array.from(qtyByVariant.keys()).sort(
-        (a, b) => a - b,
-      );
-
-      let subtotal = 0;
-      const resolvedItems = [];
-
-      for (const variantId of sortedVariantIds) {
-        const requestedQty = qtyByVariant.get(variantId);
-
-        const [rows] = await connection.query(
-          `SELECT pv.id AS variant_id, pv.stock, pv.price_override, pv.attribute_value, pv.is_active AS variant_active,
-                  p.id AS product_id, p.name AS product_name, p.base_price, p.is_active AS product_active,
-                  p.unit_type, p.min_step
-           FROM product_variants pv
-           INNER JOIN products p ON pv.product_id = p.id
-           WHERE pv.id = ? AND pv.store_id = ?
-           FOR UPDATE`,
-          [variantId, storeId],
-        );
-
-        if (
-          rows.length === 0 ||
-          !rows[0].variant_active ||
-          !rows[0].product_active
-        ) {
-          const err = new Error(
-            `El producto seleccionado ya no está disponible (variante #${variantId})`,
-          );
-          err.statusCode = 400;
-          throw err;
-        }
-
-        const v = rows[0];
-
-        // La cantidad tiene que respetar el mínimo y el paso del producto
-        // (ej. de a 0,1 kg). Se compara en milésimas para evitar errores de coma flotante.
-        const stepMilli = Math.max(1, Math.round(Number(v.min_step || 1) * 1000));
-        const qtyMilli = Math.round(requestedQty * 1000);
-        if (qtyMilli < stepMilli || qtyMilli % stepMilli !== 0) {
-          throw httpError(
-            400,
-            `La cantidad de "${v.product_name}" tiene que ser múltiplo de ${Number(v.min_step).toLocaleString("es-AR")}`,
-          );
-        }
-
-        if (v.stock < requestedQty) {
-          const err = new Error(
-            `Stock insuficiente para "${v.product_name} (${v.attribute_value})". Disponible: ${v.stock}`,
-          );
-          err.statusCode = 409;
-          throw err;
-        }
-
-        const unitPrice =
-          v.price_override !== null
-            ? Number(v.price_override)
-            : Number(v.base_price);
-        const lineSubtotal = Number((unitPrice * requestedQty).toFixed(2));
-        subtotal = Number((subtotal + lineSubtotal).toFixed(2));
-
-        resolvedItems.push({
-          product_id: v.product_id,
-          variant_id: v.variant_id,
-          product_name_snapshot: v.product_name,
-          variant_label_snapshot: v.attribute_value,
-          quantity: requestedQty,
-          unit_type: v.unit_type,
-          unit_price: unitPrice,
-          subtotal: lineSubtotal,
-        });
-
-        // Reserva inmediata de stock bajo bloqueo FOR UPDATE
-        await connection.query(
-          "UPDATE product_variants SET stock = stock - ? WHERE id = ? AND store_id = ?",
-          [requestedQty, variantId, storeId],
-        );
-      }
+      // 2. Validar cantidades, aplicar precios por cantidad y reservar stock (con bloqueo)
+      const { resolvedItems, subtotal: itemsSubtotal } = await reserveItems(connection, storeId, payload.items);
+      let subtotal = itemsSubtotal;
 
       // 3. Validar y descontar cupón si fue enviado
       let appliedCouponCode = null;
@@ -518,6 +533,73 @@ const OrderService = {
   },
 };
 
+/**
+ * Venta de mostrador: mismo stock que la web, queda entregada y cobrada en el acto.
+ * No manda mails ni genera link de seguimiento.
+ */
+OrderService.createCounterSale = async (storeId, userId, payload) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const { resolvedItems, subtotal } = await reserveItems(connection, storeId, payload.items);
+    const discount = Math.min(subtotal, Math.max(0, Number(payload.discount_amount) || 0));
+    const total = Number((subtotal - discount).toFixed(2));
+
+    let orderNumber;
+    let orderResult;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      orderNumber = generateOrderNumber();
+      try {
+        [orderResult] = await connection.query(
+          `INSERT INTO orders
+            (store_id, order_number, customer_name, customer_phone, delivery_method, customer_notes,
+             payment_method, status, subtotal, discount_amount, shipping_cost, total_amount, channel, created_by)
+           VALUES (?, ?, ?, ?, 'pickup', ?, ?, 'completed', ?, ?, 0, ?, 'counter', ?)`,
+          [
+            storeId,
+            orderNumber,
+            payload.customer_name || "Venta de mostrador",
+            payload.customer_phone || "",
+            payload.note || null,
+            payload.payment_method,
+            subtotal,
+            discount,
+            total,
+            userId,
+          ],
+        );
+        break;
+      } catch (e) {
+        if (e.code !== "ER_DUP_ENTRY" || attempt === 2) throw e;
+      }
+    }
+    for (const item of resolvedItems) {
+      await connection.query(
+        `INSERT INTO order_items
+          (order_id, product_id, variant_id, product_name_snapshot, variant_label_snapshot, quantity, unit_price, subtotal)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [orderResult.insertId, item.product_id, item.variant_id, item.product_name_snapshot,
+          item.variant_label_snapshot, item.quantity, item.unit_price, item.subtotal],
+      );
+    }
+    await connection.commit();
+    return {
+      id: orderResult.insertId,
+      order_number: orderNumber,
+      subtotal,
+      discount_amount: discount,
+      total_amount: total,
+      items: resolvedItems,
+    };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
+
 OrderService.restoreStock = restoreStock;
+OrderService.reserveItems = reserveItems;
 
 module.exports = OrderService;

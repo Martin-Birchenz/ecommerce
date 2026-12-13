@@ -46,3 +46,16 @@ Publicar = hacer merge a `main`. Render despliega el backend, y al arrancar el s
 3. si algo falla, termina el proceso y la versión anterior sigue en línea.
 
 Variables obligatorias: ver `backend/.env.example`. El servidor no arranca sin un `JWT_SECRET` de 32 o más caracteres. Con `SKIP_MIGRATIONS=1` no aplica migraciones al arrancar.
+
+## Dominio propio de una tienda
+
+1. En el superadmin, en la fila del comercio: "+ dominio propio" y cargá, por ejemplo, `vinotecaelroble.com.ar`.
+2. En Vercel → el proyecto del frontend → Settings → Domains: agregá ese dominio (y `www.` si querés).
+3. En el proveedor del dominio, apuntá el DNS como indica Vercel (registro A o CNAME).
+4. Si la plataforma también tiene un dominio propio (no `*.vercel.app`), definilo en Vercel como `VITE_APP_HOSTS` (separados por coma) para que no se confunda con el de una tienda.
+
+## Vista previa al compartir links
+
+`frontend/vercel.json` desvía solo a los robots de WhatsApp, Facebook, Telegram, etc. hacia
+`/api/public/:slug/share` del backend, que responde con la foto, el nombre y el precio.
+**Si la URL del backend en Render cambia, actualizala en `frontend/vercel.json`.**

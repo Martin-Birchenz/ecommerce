@@ -9,7 +9,7 @@ const RANGES = [
   { days: 90, label: "90 días" },
   { days: 365, label: "12 meses" },
 ];
-const PAYMENT = { mercadopago: "Mercado Pago", transfer: "Transferencia", cash_pickup: "Efectivo", whatsapp: "A coordinar" };
+const PAYMENT = { mercadopago: "Mercado Pago", transfer: "Transferencia", cash_pickup: "Efectivo", card: "Tarjeta", whatsapp: "A coordinar" };
 
 const pctChange = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : null);
 

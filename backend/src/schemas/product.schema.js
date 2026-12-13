@@ -44,6 +44,16 @@ const createProductSchema = z.object({
     )
     .optional()
     .default([]),
+  // Descuento por cantidad (mayorista): desde X unidades, Y% menos
+  price_tiers: z
+    .array(
+      z.object({
+        min_qty: z.coerce.number().positive("La cantidad mínima tiene que ser mayor a 0").max(100000),
+        discount_pct: z.coerce.number().gt(0, "El descuento tiene que ser mayor a 0").max(90, "Máximo 90%"),
+      }),
+    )
+    .max(5, "Hasta 5 escalones por producto")
+    .optional(),
   variants: z
     .array(variantSchema)
     .min(1, "El producto debe tener al menos una variante o stock inicial"),

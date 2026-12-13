@@ -155,6 +155,34 @@ function PaymentDialog({ store, onClose, onDone }) {
   );
 }
 
+function DomainEditor({ store, onSaved, onError }) {
+  const [value, setValue] = useState(store.custom_domain || "");
+  const [editing, setEditing] = useState(false);
+  const save = async () => {
+    try {
+      await api.patch(`/superadmin/stores/${store.id}/domain`, { custom_domain: value });
+      setEditing(false);
+      onSaved(value ? `${store.name}: dominio ${value} guardado. Falta sumarlo en Vercel (Settings → Domains) y apuntar el DNS.` : `${store.name}: dominio quitado.`);
+    } catch (err) {
+      onError(err.response?.data?.message || "No se pudo guardar el dominio");
+    }
+  };
+  if (!editing) {
+    return (
+      <button type="button" onClick={() => setEditing(true)} className="text-xs text-fog hover:text-brand cursor-pointer" aria-label={`Dominio propio de ${store.name}`}>
+        {store.custom_domain || "+ dominio propio"}
+      </button>
+    );
+  }
+  return (
+    <span className="flex gap-1 mt-1">
+      <label className="sr-only" htmlFor={`dom-${store.id}`}>Dominio</label>
+      <input id={`dom-${store.id}`} autoFocus value={value} placeholder="mitienda.com.ar" onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} className="w-44 h-8 px-2 rounded border border-line text-xs" />
+      <button type="button" onClick={save} className="h-8 px-2 rounded bg-brand text-night text-xs font-bold cursor-pointer">OK</button>
+    </span>
+  );
+}
+
 function FeeEditor({ store, onSaved }) {
   const [value, setValue] = useState(store.monthly_fee !== null ? String(Number(store.monthly_fee)) : "");
   const [editing, setEditing] = useState(false);
@@ -389,6 +417,9 @@ export default function SuperAdminDashboard() {
                         <a href={`/t/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-fog hover:text-brand">
                           /t/{s.slug} <ExternalLink className="w-3 h-3" aria-hidden="true" />
                         </a>
+                        <span className="block">
+                          <DomainEditor key={`${s.id}-${s.custom_domain}`} store={s} onSaved={(m) => { flash(m); reload(); }} onError={flash} />
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         <label className="sr-only" htmlFor={`plan-${s.id}`}>Estado de {s.name}</label>

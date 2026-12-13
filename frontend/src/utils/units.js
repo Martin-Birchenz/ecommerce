@@ -49,3 +49,21 @@ export const priceOf = (product, variant) =>
   variant?.price_override !== null && variant?.price_override !== undefined
     ? Number(variant.price_override)
     : Number(product.base_price);
+
+/** Mayor descuento por cantidad alcanzado (mismo criterio que el servidor). */
+export const tierPct = (tiers, qty) =>
+  (tiers || []).reduce((best, t) => (qty + 1e-9 >= Number(t.min_qty) ? Math.max(best, Number(t.discount_pct)) : best), 0);
+
+/**
+ * Aplica el descuento por cantidad sumando todas las opciones del mismo producto,
+ * igual que el servidor. Devuelve los ítems con unit_final y line_total.
+ */
+export const priceCart = (items) => {
+  const qtyByProduct = new Map();
+  for (const i of items) qtyByProduct.set(i.product_id, (qtyByProduct.get(i.product_id) || 0) + Number(i.quantity));
+  return items.map((i) => {
+    const pct = tierPct(i.price_tiers, qtyByProduct.get(i.product_id));
+    const unitFinal = Number((Number(i.unit_price) * (1 - pct / 100)).toFixed(2));
+    return { ...i, tier_pct: pct, unit_final: unitFinal, line_total: Number((unitFinal * Number(i.quantity)).toFixed(2)) };
+  });
+};

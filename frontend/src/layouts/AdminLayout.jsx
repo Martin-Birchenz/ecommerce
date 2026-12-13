@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   Plus,
   BarChart3,
+  Calculator,
   Users,
   UserCircle,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 const navItems = [
   { to: "/admin/dashboard", label: "Inicio", icon: LayoutDashboard },
   { to: "/admin/orders", label: "Pedidos", icon: ShoppingCart },
+  { to: "/admin/counter", label: "Mostrador", icon: Calculator },
   { to: "/admin/products", label: "Productos y stock", icon: Package },
   { to: "/admin/coupons", label: "Cupones", icon: Tag },
   { to: "/admin/reports", label: "Reportes", icon: BarChart3, ownerOnly: true },
