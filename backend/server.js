@@ -2,6 +2,7 @@ require("dotenv").config();
 const app = require("./src/app.js");
 const pool = require("./src/config/db.js");
 const { REQUIRED_COLUMNS } = require("./database/migrations/index.js");
+const { run: runMigrations } = require("./database/migrate.js");
 
 const PORT = process.env.PORT || 3000;
 
@@ -47,13 +48,18 @@ const startServer = async () => {
     console.log("✅ Conexión exitosa a MySQL");
     connection.release();
 
-    await checkSchema();
+    // Publicar = hacer merge: el deploy aplica solo las migraciones pendientes.
+    // Si fallan, el proceso termina y Render mantiene la versión anterior en línea.
+    if (process.env.SKIP_MIGRATIONS !== "1") {
+      await runMigrations({ log: (m) => console.log(`[migrate] ${m}`) });
+    }
+    if (!(await checkSchema())) process.exit(1);
 
     app.listen(PORT, () => {
       console.log(`🚀 API escuchando en el puerto ${PORT}`);
     });
   } catch (error) {
-    console.error("❌ Error al conectar con MySQL:", error.message);
+    console.error("❌ Error al iniciar (base de datos o migración):", error.message);
     process.exit(1);
   }
 };

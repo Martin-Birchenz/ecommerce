@@ -67,6 +67,39 @@ const MIGRATIONS = [
       addIndex("product_images", "idx_images_store_product", "store_id, product_id"),
     ],
   },
+  {
+    id: "004_borrar_cuentas_de_prueba",
+    steps: [
+      {
+        // Pedido del dueño (12/12/2026): eliminar las 3 cuentas de prueba y sus tiendas.
+        // Se ejecuta una sola vez (queda registrado en schema_migrations).
+        // Cada condición exige id + slug + email exactos: si alguno no coincide,
+        // esa fila no se toca.
+        description: "Eliminar tiendas de prueba demo, nudo y vinoteca-el-roble con sus usuarios",
+        once: true,
+        sql: [
+          // Con clave primaria: Aiven exige sql_require_primary_key.
+          "CREATE TEMPORARY TABLE tmp_test_stores (id INT NOT NULL PRIMARY KEY)",
+          `INSERT INTO tmp_test_stores (id)
+             SELECT DISTINCT s.id FROM stores s
+             INNER JOIN users u ON u.store_id = s.id
+             WHERE (s.id, s.slug, u.email) IN (
+               (1, 'demo', 'demo@tienda.com'),
+               (2, 'nudo', 'lkasan14@gmail.com'),
+               (3, 'vinoteca-el-roble', 'gabriel@gmail.com')
+             )`,
+          // Orden necesario por las claves foráneas RESTRICT
+          // (order_items → products, products → categories).
+          "DELETE FROM orders WHERE store_id IN (SELECT id FROM tmp_test_stores)",
+          "DELETE FROM products WHERE store_id IN (SELECT id FROM tmp_test_stores)",
+          "DELETE FROM categories WHERE store_id IN (SELECT id FROM tmp_test_stores)",
+          "DELETE FROM users WHERE role <> 'superadmin' AND store_id IN (SELECT id FROM tmp_test_stores)",
+          "DELETE FROM stores WHERE id IN (SELECT id FROM tmp_test_stores)",
+          "DROP TEMPORARY TABLE tmp_test_stores",
+        ],
+      },
+    ],
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */

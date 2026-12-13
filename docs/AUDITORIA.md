@@ -66,7 +66,7 @@ Esto coincide con los datos: 0 pedidos en toda la base, y "Vinoteca El Roble" ti
 12. **URLs sin validar** (`instagram_url`, logo, banner) permitían `javascript:` en enlaces de la tienda pública.
 
 ### Pendientes (requieren tu acción o decisión)
-- 🔴 **La cuenta `demo@tienda.com` en producción usa la contraseña publicada en el repo (`Demo1234!`)** y la tienda demo está activa. Cualquiera puede entrar a ese panel, modificar la demo comercial y subir archivos a tu Cloudinary. *Cambiá esa contraseña o desactivá el usuario.* El seed ya no contiene contraseñas fijas.
+- ✅ La cuenta `demo@tienda.com` usaba la contraseña publicada en el repo. Se elimina con el resto de las cuentas de prueba (§9), y el seed ya no tiene contraseñas fijas.
 - 🟠 `cloudinary` 1.x tiene una vulnerabilidad alta conocida (`npm audit`); `multer-storage-cloudinary` exige esa versión. Plan: reemplazarlo por subida directa con `cloudinary` 2.x (Bloque 3).
 - 🟠 CORS acepta cualquier subdominio `*.vercel.app`. Impacto bajo (el token viaja en header, no en cookie), pero conviene limitarlo a tus dominios.
 - 🟠 Tokens del panel en `localStorage` (7 días). Mitigado al eliminar el XSS; a mediano plazo, cookie `httpOnly` + refresh token.
@@ -133,12 +133,13 @@ Referencias principales en Argentina: **Tiendanube** (líder; plan gratuito y pa
 
 **Dónde se puede ganar:** comercios de cercanía (vinotecas, almacenes, dietéticas, pet shops, ferreterías) que venden por WhatsApp, cobran por transferencia, venden por peso y necesitan *mostrador + web con un solo stock*. Tiendanube es genérico y cobra por transacción; los catálogos de WhatsApp no tienen gestión de stock seria. La propuesta: **"Tu catálogo, tu mostrador y tu WhatsApp con un solo stock, sin comisión por venta, con alguien que te lo deja andando."**
 
-## 9. Decisiones que necesito de vos
+## 9. Decisiones tomadas (12/12/2026)
 
-1. **Correr la migración en producción** (`npm run migrate`). Es solo aditiva: agrega 5 columnas a `store_settings`, el valor `cash_pickup` al enum de `orders.payment_method` y 2 índices. No borra ni modifica datos existentes, salvo activar `transfer_enabled` en las tiendas que ya tienen alias/CBU cargado (Nüdo y Vinoteca El Roble) para que sigan mostrando la transferencia. Sin esta migración, el código nuevo no arranca bien.
-2. **Contraseña de `demo@tienda.com`** en producción (ver §4).
-3. **Landing:** ¿quitamos la promesa del asistente IA de WhatsApp hasta que exista, o lo priorizamos para construirlo?
-4. **Modelo comercial:** ¿el plan es venta asistida con abono mensual (como sugiere la landing) o autoservicio con alta online? Cambia el orden del roadmap (pagos recurrentes, alta self-service, trial).
+1. **Publicación solo con merge.** Al arrancar, el servidor aplica las migraciones pendientes. Si una falla, el proceso termina y Render deja en línea la versión anterior. Se puede desactivar con `SKIP_MIGRATIONS=1`.
+2. **Cuentas de prueba eliminadas.** `demo@tienda.com`, `lkasan14@gmail.com` y `gabriel@gmail.com` se borran junto con sus tiendas (Tienda Demo, Nüdo, Vinoteca El Roble), con sus productos, categorías, configuración y pedidos. Corre una sola vez, en el primer deploy después del merge (migración `004`). Las imágenes que esas tiendas subieron a Cloudinary no se borran: hay que eliminarlas desde la consola de Cloudinary, carpeta `saas-retail/store_1`, `store_2` y `store_3`.
+3. **Asistente de WhatsApp.** El motor existe en otro proyecto. La promesa de la landing se mantiene; queda pendiente integrarlo con este panel (pedidos del bot → pedidos del panel).
+4. **Modelo comercial: mensualidad.** El roadmap prioriza la gestión de abonos en el superadmin: plan, fecha de vencimiento, aviso previo y suspensión automática por falta de pago.
+5. **Rediseño completo.** Primero se presentan direcciones visuales para elegir, y después se aplican a todo el sistema.
 
 ## 10. Plan de transformación priorizado
 

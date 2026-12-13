@@ -40,5 +40,9 @@ TEST_DB_NAME=ecommerce_test npm test
 
 ## Despliegue
 
-1. Antes de desplegar una versión nueva del backend: `npm run migrate` contra la base de producción (los cambios son solo aditivos).
-2. Variables obligatorias: ver `backend/.env.example`. El servidor no arranca sin `JWT_SECRET` de 32+ caracteres.
+Publicar = hacer merge a `main`. Render despliega el backend, y al arrancar el servidor:
+1. aplica las migraciones pendientes (`database/migrations/index.js`), con un candado para que no corran dos veces en paralelo;
+2. verifica que el esquema esté completo;
+3. si algo falla, termina el proceso y la versión anterior sigue en línea.
+
+Variables obligatorias: ver `backend/.env.example`. El servidor no arranca sin un `JWT_SECRET` de 32 o más caracteres. Con `SKIP_MIGRATIONS=1` no aplica migraciones al arrancar.
