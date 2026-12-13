@@ -61,42 +61,74 @@ const OrderController = {
     }
   },
 
-  // Admin: listar pedidos del comercio con sus ítems
+  // Admin: listar pedidos con paginación, búsqueda y conteo por estado
   getAdminOrders: async (req, res, next) => {
     try {
-      const { status } = req.query;
-      // Alias para el panel: delivery_type / shipping_address / shipping_notes
-      let sql = `SELECT o.*,
-                        CASE WHEN o.delivery_method = 'pickup' THEN 'pickup' ELSE 'delivery' END AS delivery_type,
-                        o.delivery_address AS shipping_address,
-                        o.customer_notes AS shipping_notes
-                 FROM orders o WHERE o.store_id = ?`;
-      const params = [req.storeId];
+      const STATUSES = ["pending", "paid", "preparing", "completed", "cancelled"];
+      const status = STATUSES.includes(req.query.status) ? req.query.status : null;
+      const pageSize = Math.min(Math.max(Number(req.query.page_size) || 20, 1), 100);
+      const page = Math.max(Number(req.query.page) || 1, 1);
+      const q = String(req.query.q || "").trim().slice(0, 80);
 
-      if (status && status !== "all") {
-        sql += " AND o.status = ?";
+      const where = ["o.store_id = ?"];
+      const params = [req.storeId];
+      if (q) {
+        const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
+        where.push("(o.order_number LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ?)");
+        params.push(like, like, like);
+      }
+
+      // Conteos por estado (respetan la búsqueda, no el filtro de estado)
+      const [countRows] = await pool.query(
+        `SELECT o.status, COUNT(*) AS n FROM orders o WHERE ${where.join(" AND ")} GROUP BY o.status`,
+        params,
+      );
+      const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+      for (const r of countRows) counts[r.status] = Number(r.n);
+      counts.all = STATUSES.reduce((a, s) => a + counts[s], 0);
+
+      if (status) {
+        where.push("o.status = ?");
         params.push(status);
       }
-      sql += " ORDER BY o.created_at DESC LIMIT 200";
+      const total = status ? counts[status] : counts.all;
 
-      const [orders] = await pool.query(sql, params);
-
-      if (orders.length === 0) {
-        return res.status(200).json({ success: true, data: [] });
-      }
-
-      const orderIds = orders.map((o) => o.id);
-      const [items] = await pool.query(
-        `SELECT * FROM order_items WHERE order_id IN (?)`,
-        [orderIds],
+      // Alias para el panel: delivery_type / shipping_address / shipping_notes
+      const [orders] = await pool.query(
+        `SELECT o.*,
+                CASE WHEN o.delivery_method = 'pickup' THEN 'pickup' ELSE 'delivery' END AS delivery_type,
+                o.delivery_address AS shipping_address,
+                o.customer_notes AS shipping_notes
+         FROM orders o
+         WHERE ${where.join(" AND ")}
+         ORDER BY o.created_at DESC, o.id DESC
+         LIMIT ? OFFSET ?`,
+        [...params, pageSize, (page - 1) * pageSize],
       );
 
-      const enriched = orders.map((order) => ({
-        ...order,
-        items: items.filter((i) => i.order_id === order.id),
-      }));
+      let enriched = [];
+      if (orders.length > 0) {
+        const [items] = await pool.query(
+          "SELECT * FROM order_items WHERE order_id IN (?)",
+          [orders.map((o) => o.id)],
+        );
+        enriched = orders.map((order) => ({
+          ...order,
+          items: items.filter((i) => i.order_id === order.id),
+        }));
+      }
 
-      res.status(200).json({ success: true, data: enriched });
+      res.status(200).json({
+        success: true,
+        data: enriched,
+        meta: {
+          page,
+          page_size: pageSize,
+          total,
+          pages: Math.max(1, Math.ceil(total / pageSize)),
+          counts,
+        },
+      });
     } catch (error) {
       next(error);
     }
