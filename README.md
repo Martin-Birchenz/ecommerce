@@ -59,3 +59,22 @@ Variables obligatorias: ver `backend/.env.example`. El servidor no arranca sin u
 `frontend/vercel.json` desvía solo a los robots de WhatsApp, Facebook, Telegram, etc. hacia
 `/api/public/:slug/share` del backend, que responde con la foto, el nombre y el precio.
 **Si la URL del backend en Render cambia, actualizala en `frontend/vercel.json`.**
+
+## Funciones con IA (opcionales)
+
+Se activan solo si el backend tiene `ANTHROPIC_API_KEY` (API de Claude, servicio pago por uso). Sin la clave, los botones no se muestran y nada cambia.
+
+| Función | Dónde | Modelo (configurable) | Costo aproximado por uso | Tope por comercio |
+| --- | --- | --- | --- | --- |
+| Escribir o mejorar la descripción de un producto | Formulario de producto | `AI_MODEL` = `claude-haiku-5-5` | ≈ US$ 0,001 | 50 por día |
+| Armar el catálogo desde una foto de la lista de precios | Productos → Importar → Desde una foto | `AI_MODEL_VISION` = `claude-sonnet-5-5` | ≈ US$ 0,02 a 0,06 | 10 por día |
+
+- La foto **nunca** guarda productos directamente: se muestra lo que se leyó (con las dudas de la IA), se puede bajar a Excel para corregir y después pasa por la misma vista previa del importador.
+- Los costos son estimaciones según los precios publicados en https://platform.claude.com/docs/en/about-claude/pricing; conviene poner un límite de gasto mensual en la consola de Anthropic.
+- Para probar sin gastar: `ANTHROPIC_BASE_URL` apunta a un servidor simulado (así lo hacen los tests).
+
+## Resumen semanal por mail
+
+Los lunes desde las 9 (hora argentina) cada tienda activa con ventas recibe un mail con lo vendido en la semana (contra la anterior), los productos más vendidos y qué conviene reponer según el ritmo de venta de las últimas 4 semanas. Se manda una sola vez por semana aunque el servidor se reinicie (tabla `weekly_digests`). Necesita `RESEND_API_KEY` y `MAIL_FROM`; cada comercio lo puede apagar en Diseño y cobros → Avisos por mail.
+
+> En el plan gratis de Render el servidor se duerme sin tráfico: el resumen sale cuando se despierta (la primera visita del lunes después de las 9).

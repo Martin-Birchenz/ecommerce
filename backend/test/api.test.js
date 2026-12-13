@@ -732,3 +732,123 @@ test("dominio propio: el superadmin lo asigna y la tienda se resuelve por domini
   assert.equal(cors.headers.get("access-control-allow-origin"), `https://${domain}`, "CORS acepta el dominio de la tienda");
   await call("PATCH", `/superadmin/stores/${ctx.a.id}/domain`, { token: su, body: { custom_domain: "" } });
 });
+
+// ---------- IA (servidor de Claude simulado) ----------
+const http = require("node:http");
+
+const withFakeClaude = async (reply, fn) => {
+  const seen = [];
+  const fake = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      seen.push({ headers: req.headers, body: JSON.parse(raw) });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ content: [{ type: "text", text: reply }] }));
+    });
+  });
+  await new Promise((r) => fake.listen(0, r));
+  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
+  process.env.ANTHROPIC_API_KEY = "sk-ant-prueba";
+  try {
+    await fn(seen);
+  } finally {
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_BASE_URL;
+    fake.close();
+  }
+};
+
+test("IA: sin ANTHROPIC_API_KEY queda desactivada", async () => {
+  const st = await call("GET", "/admin/ai/status", { token: ctx.a.token });
+  assert.equal(st.body.data.enabled, false);
+  const r = await call("POST", "/admin/ai/describe", { token: ctx.a.token, body: { name: "Yerba" } });
+  assert.equal(r.status, 503);
+});
+
+test("IA: genera la descripción con los datos del producto", async () => {
+  await withFakeClaude('"Yerba suave, ideal para el mate de todos los días."', async (seen) => {
+    const r = await call("POST", "/admin/ai/describe", {
+      token: ctx.a.token,
+      body: { name: "Yerba Suave 1 kg", unit_type: "unidad", image_url: "https://res.cloudinary.com/x/y.jpg" },
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.description, "Yerba suave, ideal para el mate de todos los días.");
+    const sent = seen[0];
+    assert.equal(sent.headers["x-api-key"], "sk-ant-prueba");
+    assert.equal(sent.headers["anthropic-version"], "2023-06-01");
+    assert.equal(sent.body.model, "claude-haiku-5-5");
+    assert.equal(sent.body.messages[0].content[0].source.url, "https://res.cloudinary.com/x/y.jpg");
+    assert.ok(sent.body.messages[0].content[1].text.includes("Yerba Suave 1 kg"));
+    assert.equal((await call("POST", "/admin/ai/describe", { token: ctx.a.token, body: { name: "" } })).status, 400);
+  });
+});
+
+test("IA: foto de lista de precios → CSV para la vista previa (no guarda nada)", async () => {
+  const reply = 'Acá va:\n```json\n{"productos":[{"nombre":"Queso cremoso","categoria":"Fiambres","precio":"8.500,5","unidad":"kg"},' +
+    '{"nombre":"Café","categoria":"Almacén","precio":4200,"unidad":"unidad","opcion":"Presentación","valor":"250 g"},' +
+    '{"nombre":"Sin precio","precio":0}],"dudas":["El precio de la manteca no se lee"]}\n```';
+  await withFakeClaude(reply, async (seen) => {
+    const [[before]] = await pool.query("SELECT COUNT(*) AS n FROM products WHERE store_id = ?", [ctx.a.id]);
+    // PNG mínimo válido (firma correcta)
+    const png = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
+    const form = new FormData();
+    form.append("image", new Blob([png], { type: "image/png" }), "lista.png");
+    const res = await fetch(`${base}/admin/ai/catalog-from-image`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${ctx.a.token}` },
+      body: form,
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    // "8.500,5" se interpreta en formato argentino; el de precio 0 se descarta
+    assert.equal(body.data.count, 2);
+    assert.ok(body.data.csv.includes("Queso cremoso;Fiambres;;;8500,5;;kg"));
+    assert.ok(body.data.csv.includes("Café;Almacén"));
+    assert.ok(body.data.csv.includes("250 g"));
+    assert.deepEqual(body.data.dudas, ["El precio de la manteca no se lee"]);
+    assert.equal(seen[0].body.model, "claude-sonnet-5-5");
+    assert.equal(seen[0].body.messages[0].content[0].source.type, "base64");
+    const [[after]] = await pool.query("SELECT COUNT(*) AS n FROM products WHERE store_id = ?", [ctx.a.id]);
+    assert.equal(after.n, before.n, "no guarda productos sin confirmación");
+
+    const bad = new FormData();
+    bad.append("image", new Blob([Buffer.from("hola")], { type: "image/png" }), "x.png");
+    const r2 = await fetch(`${base}/admin/ai/catalog-from-image`, { method: "POST", headers: { authorization: `Bearer ${ctx.a.token}` }, body: bad });
+    assert.equal(r2.status, 400);
+  });
+});
+
+test("resumen semanal: ventas, reposición y una sola vez por semana", async () => {
+  const DigestService = require("../src/services/digest.service.js");
+  // Fijamos un lunes 10:00 de Argentina (13:00 UTC) cerca de las ventas de la prueba
+  const now = new Date();
+  const ar = new Date(now.getTime() - 3 * 3600 * 1000);
+  const daysToNextMonday = (8 - ar.getUTCDay()) % 7 || 7;
+  const monday = new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate() + daysToNextMonday, 13));
+  const weekStart = new Date(monday.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+
+  // Otra tienda no debe recibir nada si está desactivada
+  await pool.query("UPDATE store_settings SET weekly_digest = 0 WHERE store_id = ?", [ctx.b.id]);
+  const data = await DigestService.build(ctx.a.id, weekStart);
+  assert.ok(data.orders >= 1, "cuenta las ventas de la semana");
+  assert.ok(data.revenue > 0);
+  assert.ok(data.top.length >= 1);
+  const mail = DigestService.render(`Tienda <b>`, data);
+  assert.ok(mail.html.includes("Tienda &lt;b&gt;"));
+
+  // Martes: no se envía
+  assert.equal(await DigestService.runDue(new Date(monday.getTime() + 24 * 3600 * 1000)), 0);
+  // Lunes 8 AM Argentina: todavía no
+  assert.equal(await DigestService.runDue(new Date(monday.getTime() - 2 * 3600 * 1000)), 0);
+
+  MailService.outbox.length = 0;
+  await DigestService.runDue(monday);
+  const mine = MailService.outbox.filter((m) => m.subject.includes(`Tienda ${ctx.a.slug}`));
+  assert.equal(mine.length, 1, "un resumen para la tienda A");
+  assert.ok(!MailService.outbox.some((m) => m.subject.includes(`Tienda ${ctx.b.slug}`)), "B lo tiene desactivado");
+  await DigestService.runDue(monday);
+  assert.equal(MailService.outbox.filter((m) => m.subject.includes(`Tienda ${ctx.a.slug}`)).length, 1, "no se repite");
+  await pool.query("DELETE FROM weekly_digests WHERE week_start = ?", [weekStart]);
+  await pool.query("UPDATE store_settings SET weekly_digest = 1 WHERE store_id = ?", [ctx.b.id]);
+});

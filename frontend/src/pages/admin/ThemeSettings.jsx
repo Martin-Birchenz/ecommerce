@@ -34,6 +34,7 @@ export default function ThemeSettings() {
           correo_enabled: Boolean(s.correo_enabled),
           correo_api_key: s.correo_api_key || "",
           correo_agreement: s.correo_agreement || "",
+          weekly_digest: s.weekly_digest === undefined ? true : Boolean(s.weekly_digest),
         });
 
         let parsedZones;
@@ -524,6 +525,23 @@ export default function ThemeSettings() {
             )}
           </div>
         )}
+      </div>
+
+      {/* Avisos por mail */}
+      <div className="bg-panel border rounded-xl p-5 space-y-2">
+        <h2 className="font-bold text-sm text-snow">Avisos por mail</h2>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={Boolean(form.weekly_digest)}
+            onChange={(e) => setForm({ ...form, weekly_digest: e.target.checked })}
+          />
+          <span>
+            Resumen semanal los lunes
+            <span className="block text-fog text-xs">Cuánto vendiste, qué fue lo más vendido y qué conviene reponer. Llega al mail de la tienda y al del dueño.</span>
+          </span>
+        </label>
       </div>
 
       {/* Medios de Cobro */}

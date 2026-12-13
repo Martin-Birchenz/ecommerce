@@ -179,6 +179,24 @@ const MIGRATIONS = [
       },
     ],
   },
+  {
+    id: "010_resumen_semanal",
+    steps: [
+      addColumn("store_settings", "weekly_digest", "TINYINT(1) NOT NULL DEFAULT 1"),
+      {
+        description: "Crear tabla weekly_digests (un resumen por tienda y semana)",
+        check: ({ tableExists }) => tableExists("weekly_digests"),
+        sql: `CREATE TABLE weekly_digests (
+          id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          store_id INT NOT NULL,
+          week_start DATE NOT NULL,
+          sent_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_weekly_digest (store_id, week_start),
+          CONSTRAINT fk_weekly_digest_store FOREIGN KEY (store_id) REFERENCES stores (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+      },
+    ],
+  },
 ];
 
 /** Columnas que el código necesita para funcionar. Se verifican al arrancar. */

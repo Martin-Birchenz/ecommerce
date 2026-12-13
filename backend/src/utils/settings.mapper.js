@@ -81,6 +81,7 @@ const toAdminSettings = (row) => {
     andreani_contract: row.andreani_contract,
     correo_enabled: toBool(row.correo_enabled),
     correo_agreement: row.correo_agreement,
+    weekly_digest: row.weekly_digest === undefined ? true : toBool(row.weekly_digest),
   };
   // Los secretos nunca vuelven al navegador: solo se informa si están cargados.
   for (const field of SECRET_FIELDS) {
@@ -181,6 +182,7 @@ const fromAdminPayload = (body = {}) => {
     cash_pickup_enabled: "cash_pickup_enabled",
     andreani_enabled: "andreani_enabled",
     correo_enabled: "correo_enabled",
+    weekly_digest: "weekly_digest",
   };
   for (const [key, col] of Object.entries(boolMap)) {
     if (has(key)) settings[col] = boolOrNull(body[key]);

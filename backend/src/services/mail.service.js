@@ -109,6 +109,8 @@ const storeRecipients = async (storeId, storeEmail) => {
 const MailService = {
   send,
   outbox,
+  layout,
+  storeRecipients,
 
   trackingUrl: (slug, token) => (token ? `${frontendBase()}/t/${slug}/pedido/${token}` : null),
 

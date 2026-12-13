@@ -12,6 +12,7 @@ import {
   Download,
   FileUp,
   Copy,
+  Sparkles,
 } from "lucide-react";
 import ImportCatalogDialog from "../../components/admin/ImportCatalogDialog.jsx";
 import { useSearchParams } from "react-router-dom";
@@ -74,6 +75,9 @@ export default function Products() {
   const [listState, setListState] = useState("all");
   const [listPage, setListPage] = useState(1);
   const [showImport, setShowImport] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
   const [listNotice, setListNotice] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkForm, setBulkForm] = useState({
@@ -139,8 +143,32 @@ export default function Products() {
     // loadAll solo actualiza el estado después de await (asíncrono): falso positivo de la regla
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAll();
+    api.get("/admin/ai/status").then((r) => setAiEnabled(Boolean(r.data.data?.enabled))).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- carga única al montar
   }, []);
+
+  const writeWithAi = async () => {
+    setAiError("");
+    if (!form.name?.trim()) {
+      setAiError("Primero escribí el nombre del producto.");
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const res = await api.post("/admin/ai/describe", {
+        name: form.name,
+        category_id: form.category_id || null,
+        unit_type: form.unit_type,
+        notes: form.description || null,
+        image_url: form.images?.[0]?.image_url || null,
+      });
+      setForm((f) => ({ ...f, description: res.data.data.description }));
+    } catch (err) {
+      setAiError(err.response?.data?.message || "No se pudo generar la descripción.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   // "Nuevo producto" desde la barra superior del panel abre el formulario acá.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -803,6 +831,7 @@ export default function Products() {
 
       {showImport && (
         <ImportCatalogDialog
+          aiEnabled={aiEnabled}
           onClose={() => setShowImport(false)}
           onDone={(msg) => {
             setShowImport(false);
@@ -1163,17 +1192,33 @@ export default function Products() {
             </fieldset>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
-                Descripción
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="product-description" className="block text-xs font-semibold">
+                  Descripción
+                </label>
+                {aiEnabled && (
+                  <button
+                    type="button"
+                    onClick={writeWithAi}
+                    disabled={aiBusy}
+                    title="Usa el nombre, la categoría, la primera foto y lo que ya escribiste como notas"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-strong disabled:opacity-60 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    {aiBusy ? "Escribiendo…" : form.description ? "Mejorar con IA" : "Escribir con IA"}
+                  </button>
+                )}
+              </div>
               <textarea
-                rows="2"
+                id="product-description"
+                rows="3"
                 value={form.description}
                 onChange={(e) =>
                   setForm({ ...form, description: e.target.value })
                 }
                 className="w-full px-3 py-2 border rounded-lg text-sm"
               />
+              {aiError && <p role="alert" className="mt-1 mb-0 text-xs text-bad">{aiError}</p>}
             </div>
 
             {/* Fotos */}

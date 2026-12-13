@@ -8,6 +8,7 @@ const { validate } = require("../middlewares/validate.middleware.js");
 const { createProductSchema } = require("../schemas/product.schema.js");
 const { upload } = require("../config/cloudinary.js");
 const TeamController = require("../controllers/team.controller.js");
+const AiController = require("../controllers/ai.controller.js");
 const ReportsController = require("../controllers/reports.controller.js");
 const ProductController = require("../controllers/product.controller.js");
 const { updateOrderStatusSchema } = require("../schemas/order.schema.js");
@@ -70,6 +71,12 @@ router.post("/upload", upload.single("image"), (req, res) => {
 });
 router.get("/reports", requireRole("store_admin"), ReportsController.summary);
 router.get("/reports/orders.csv", requireRole("store_admin"), ReportsController.exportOrders);
+// IA (si ANTHROPIC_API_KEY está configurada)
+const { describeLimit, catalogLimit, imageUpload, requireAi } = AiController.middlewares;
+router.get("/ai/status", AiController.status);
+router.post("/ai/describe", requireAi, describeLimit, AiController.describe);
+router.post("/ai/catalog-from-image", requireAi, catalogLimit, imageUpload.single("image"), AiController.catalogFromImage);
+
 router.get("/team", requireRole("store_admin"), TeamController.list);
 router.post("/team", requireRole("store_admin"), TeamController.create);
 router.patch("/team/:id", requireRole("store_admin"), TeamController.update);

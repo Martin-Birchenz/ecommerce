@@ -190,3 +190,11 @@ Un sistema operativo de venta para el comercio de cercanía argentino: el dueño
 - Compra completa por la interfaz con navegador headless (móvil): pedido guardado y stock descontado.
 - `vite build` sin errores.
 - **No verificado:** Mercado Pago real, Cloudinary real y APIs de Andreani/Correo (requieren credenciales de producción).
+
+## Tanda D — IA y resumen semanal
+
+- **Descripciones con IA**: botón "Escribir con IA / Mejorar con IA" en el formulario de producto. Usa nombre, categoría, unidad de venta, la primera foto y lo ya escrito como notas. El prompt prohíbe inventar origen, marcas, ingredientes o beneficios.
+- **Catálogo desde una foto**: Productos → Importar → Desde una foto de tu lista. La IA devuelve los productos en la plantilla CSV; el comercio los revisa, puede corregirlos en Excel, y recién después pasan por la vista previa y la confirmación del importador. Los precios en formato argentino ("12.900", "8.500,50") se interpretan bien; filas sin precio legible se descartan y se listan como dudas.
+- **Resumen semanal** (migración 010: `store_settings.weekly_digest`, tabla `weekly_digests` con clave única por tienda y semana). Se puede apagar por comercio.
+- Todo lo de IA está apagado sin `ANTHROPIC_API_KEY`, con topes diarios por comercio y sin SDK nuevo (llamada directa con `fetch`).
+- Verificado: 43 tests (con un servidor de Claude simulado), E2E en el navegador del botón de descripción y del flujo foto → revisión → importación, y el mail renderizado con datos reales de la base local. **No verificado**: llamadas reales a la API de Claude (requieren tu clave) ni el envío real de mails.

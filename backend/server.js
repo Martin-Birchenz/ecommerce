@@ -79,6 +79,12 @@ const startServer = async () => {
     await app.locals.refreshStoreDomains();
     setInterval(app.locals.refreshStoreDomains, 60 * 1000).unref();
 
+    // Resumen semanal: se revisa cada hora (envía los lunes desde las 9, una vez por semana)
+    const DigestService = require("./src/services/digest.service.js");
+    const runDigest = () => DigestService.runDue().catch((e) => console.error("[resumen]", e.message));
+    setTimeout(runDigest, 60 * 1000).unref();
+    setInterval(runDigest, 60 * 60 * 1000).unref();
+
     app.listen(PORT, () => {
       console.log(`🚀 API escuchando en el puerto ${PORT}`);
     });
