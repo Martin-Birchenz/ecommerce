@@ -264,6 +264,24 @@ test("el panel lista pedidos con los campos que espera la interfaz", async () =>
   assert.equal(other.body.data.some((o) => o.id === ctx.a.orderId), false);
 });
 
+test("pedidos: paginación, búsqueda y conteos por estado", async () => {
+  const page1 = await call("GET", "/admin/orders?page_size=1&page=1", { token: ctx.a.token });
+  assert.equal(page1.status, 200);
+  assert.equal(page1.body.data.length, 1);
+  assert.ok(page1.body.meta.pages >= 2);
+  assert.equal(page1.body.meta.counts.all, page1.body.meta.total);
+
+  const page2 = await call("GET", "/admin/orders?page_size=1&page=2", { token: ctx.a.token });
+  assert.notEqual(page2.body.data[0].id, page1.body.data[0].id);
+
+  const search = await call("GET", "/admin/orders?q=Beto", { token: ctx.a.token });
+  assert.ok(search.body.data.length >= 1);
+  assert.ok(search.body.data.every((o) => o.customer_name === "Beto"));
+
+  const wildcard = await call("GET", "/admin/orders?q=%25", { token: ctx.a.token });
+  assert.equal(wildcard.body.meta.total, 0, "% se busca literal, no como comodín");
+});
+
 test("cancelar devuelve stock y un cancelado no se reactiva", async () => {
   const cancel = await call("PATCH", `/admin/orders/${ctx.a.orderId}/status`, {
     token: ctx.a.token,
