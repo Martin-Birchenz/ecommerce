@@ -1,250 +1,222 @@
-import { useState, useEffect } from "react";
-import { X, ShoppingBag, Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { X, Minus, Plus, Share2 } from "lucide-react";
 import { useCart } from "../../context/CartContext.jsx";
+import { formatQty, money, priceOf, snapToStep, stepOf, unitLabel } from "../../utils/units.js";
 
 export default function ProductDetailModal({ product, onClose }) {
-  const { addItem, setIsCartOpen } = useCart();
+  if (!product) return null;
+  // La key reinicia el estado interno (imagen, opción, cantidad) al cambiar de producto
+  return <ProductDetail key={product.id} product={product} onClose={onClose} />;
+}
 
-  const images =
-    product?.images && product.images.length > 0
-      ? product.images
-      : [
-          {
-            id: "placeholder",
-            image_url: "https://placehold.co/600x600?text=Sin+Imagen",
-          },
-        ];
+function ProductDetail({ product, onClose }) {
+  const { addItem } = useCart();
+  const closeRef = useRef(null);
+  const step = stepOf(product);
+  const variants = product.variants || [];
+  const images = product.images || [];
 
-  const [selectedImage, setSelectedImage] = useState(images[0].image_url);
-  const [selectedVariantId, setSelectedVariantId] = useState(null);
-  const [quantity, setQuantity] = useState(1);
+  const [imageIdx, setImageIdx] = useState(0);
+  const [variantId, setVariantId] = useState(
+    (variants.find((v) => Number(v.stock) > 0) || variants[0])?.id ?? null,
+  );
+  const [quantity, setQuantity] = useState(step);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!product) return;
-    setSelectedImage(images[0].image_url);
-    const firstAvailable =
-      product.variants?.find((v) => v.stock > 0) || product.variants?.[0];
-    setSelectedVariantId(firstAvailable?.id || null);
-    setQuantity(1);
-  }, [product]);
+    closeRef.current?.focus();
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
 
-  if (!product) return null;
-
-  const activeVariant =
-    product.variants?.find((v) => v.id === selectedVariantId) ||
-    product.variants?.[0];
-
-  const unitPrice =
-    activeVariant?.price_override !== null &&
-    activeVariant?.price_override !== undefined
-      ? Number(activeVariant.price_override)
-      : Number(product.base_price);
-
-  const comparePrice = product.compare_at_price
-    ? Number(product.compare_at_price)
-    : null;
+  const variant = variants.find((v) => v.id === variantId) || variants[0];
+  const unitPrice = priceOf(product, variant);
+  const maxStock = variant ? Number(variant.stock) : 0;
+  const isOutOfStock = maxStock < step;
+  const comparePrice = product.compare_at_price ? Number(product.compare_at_price) : null;
   const hasDiscount = comparePrice && comparePrice > unitPrice;
-  const discountPercent = hasDiscount
-    ? Math.round(((comparePrice - unitPrice) / comparePrice) * 100)
-    : 0;
 
-  const maxStock = activeVariant ? Number(activeVariant.stock) : 0;
-  const isOutOfStock = maxStock <= 0;
+  const change = (delta) =>
+    setQuantity((q) => Math.min(maxStock, Math.max(step, snapToStep(q + delta, step))));
 
   const handleAdd = () => {
-    if (!activeVariant || isOutOfStock) return;
-    addItem(product, activeVariant, quantity);
+    if (!variant || isOutOfStock) return;
+    addItem(product, variant, quantity);
     onClose();
-    setIsCartOpen(true);
+  };
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.name, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }
+    } catch {
+      /* el usuario canceló */
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center sm:p-6"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl grid grid-cols-1 md:grid-cols-2 relative"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-title"
+        className="relative w-full sm:max-w-4xl max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-md grid md:grid-cols-2"
+        style={{ backgroundColor: "var(--color-bg, #FFFFFF)", color: "var(--color-text, #111827)" }}
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          ref={closeRef}
           type="button"
           onClick={onClose}
-          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 border flex items-center justify-center text-slate-600 hover:text-slate-900 shadow-xs"
+          aria-label="Cerrar"
+          className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-white/90 text-black flex items-center justify-center cursor-pointer"
         >
-          <X className="w-5 h-5" />
+          <X className="w-5 h-5" aria-hidden="true" />
         </button>
 
-        {/* Galería */}
-        <div className="bg-slate-50 p-4 flex flex-col gap-3">
-          <div className="aspect-square rounded-xl overflow-hidden bg-white border relative">
-            <img
-              src={selectedImage}
-              alt={product.name}
-              className="w-full h-full object-cover"
-            />
-            {hasDiscount && (
-              <span
-                className="absolute top-3 left-3 text-white text-xs font-extrabold px-2.5 py-1 rounded-full shadow-xs"
-                style={{ backgroundColor: "var(--store-accent)" }}
-              >
-                {discountPercent}% OFF
+        <div className="p-3 sm:p-4 flex flex-col gap-2" style={{ backgroundColor: "var(--color-surface, #F1F5F9)" }}>
+          <div className="relative aspect-square overflow-hidden rounded-sm">
+            {images.length > 0 ? (
+              <img src={images[imageIdx]?.image_url} alt={product.name} className="w-full h-full object-cover" />
+            ) : (
+              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center font-heading text-8xl font-bold opacity-15">
+                {product.name?.[0]?.toUpperCase()}
               </span>
             )}
           </div>
-
           {images.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex gap-2 overflow-x-auto">
               {images.map((img, idx) => (
                 <button
                   key={img.id || idx}
                   type="button"
-                  onClick={() => setSelectedImage(img.image_url)}
-                  className={`w-16 h-16 rounded-lg overflow-hidden border-2 shrink-0 transition ${
-                    selectedImage === img.image_url
-                      ? "border-slate-900"
-                      : "border-transparent opacity-70 hover:opacity-100"
-                  }`}
+                  aria-label={`Ver foto ${idx + 1}`}
+                  aria-pressed={idx === imageIdx}
+                  onClick={() => setImageIdx(idx)}
+                  className={`w-16 h-16 shrink-0 rounded-sm overflow-hidden border-2 cursor-pointer ${idx === imageIdx ? "" : "border-transparent opacity-60 hover:opacity-100"}`}
+                  style={idx === imageIdx ? { borderColor: "var(--color-primary, #111827)" } : undefined}
                 >
-                  <img
-                    src={img.image_url}
-                    alt={`${product.name} ${idx + 1}`}
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={img.image_url} alt="" className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Detalles y Selector */}
-        <div className="p-6 flex flex-col justify-between">
+        <div className="p-6 sm:p-8 flex flex-col gap-5">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <p className="m-0 text-xs font-semibold tracking-[0.14em] uppercase opacity-60">
               {product.category_name}
               {product.subcategory_name ? ` · ${product.subcategory_name}` : ""}
             </p>
-            <h2 className="text-xl font-extrabold text-slate-900 mt-1">
+            <h2 id="product-title" className="mt-2 font-heading text-3xl font-bold leading-tight tracking-tight">
               {product.name}
             </h2>
-
-            {/* Precios */}
-            <div className="mt-3 flex items-baseline gap-2.5">
-              <span
-                className="text-2xl font-extrabold"
-                style={{ color: "var(--store-primary)" }}
-              >
-                ${unitPrice.toLocaleString("es-AR")}
-              </span>
+            <p className="mt-3 text-xl">
+              <span className="font-bold tabular-nums">{money(unitPrice)}</span>
+              <span className="text-sm opacity-60"> por {unitLabel(product.unit_type)}</span>
               {hasDiscount && (
-                <span className="text-sm text-slate-400 line-through">
-                  ${comparePrice.toLocaleString("es-AR")}
-                </span>
+                <span className="ml-2 text-sm opacity-50 line-through tabular-nums">{money(comparePrice)}</span>
               )}
-              <span className="text-xs text-slate-500">
-                / {product.unit_label}
-              </span>
-            </div>
+            </p>
+          </div>
 
-            {/* Descripción completa */}
-            {product.description && (
-              <p className="mt-4 text-sm text-slate-600 leading-relaxed whitespace-pre-line max-h-36 overflow-y-auto">
-                {product.description}
-              </p>
-            )}
+          {product.description && (
+            <p className="m-0 text-sm leading-relaxed opacity-80 whitespace-pre-line">{product.description}</p>
+          )}
 
-            {/* Variantes */}
-            {product.variants && product.variants.length > 0 && (
-              <div className="mt-5">
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-2">
-                  {activeVariant?.attribute_name || "Opción"}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {product.variants.map((v) => {
-                    const selected = v.id === activeVariant?.id;
-                    const disabled = v.stock <= 0;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => {
-                          setSelectedVariantId(v.id);
-                          setQuantity(1);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                          disabled
-                            ? "bg-slate-50 text-slate-300 border-slate-200 line-through cursor-not-allowed"
-                            : selected
-                              ? "text-white border-transparent shadow-xs"
-                              : "bg-white text-slate-700 border-slate-300 hover:border-slate-500"
-                        }`}
-                        style={
-                          selected && !disabled
-                            ? { backgroundColor: "var(--store-primary)" }
-                            : undefined
-                        }
-                      >
-                        {v.attribute_value}
-                      </button>
-                    );
-                  })}
+          {variants.length > 1 && (
+            <fieldset className="m-0 p-0 border-0">
+              <legend className="text-sm font-semibold mb-2">{variant?.attribute_name || "Opción"}</legend>
+              <div className="flex flex-wrap gap-2">
+                {variants.map((v) => {
+                  const selected = v.id === variant?.id;
+                  const disabled = Number(v.stock) < step;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={disabled}
+                      onClick={() => {
+                        setVariantId(v.id);
+                        setQuantity(step);
+                      }}
+                      className={`h-10 px-4 rounded-full border text-sm font-medium cursor-pointer disabled:opacity-35 disabled:line-through disabled:cursor-not-allowed ${selected ? "text-white border-transparent" : ""}`}
+                      style={selected ? { backgroundColor: "var(--color-primary, #111827)" } : { borderColor: "currentColor" }}
+                    >
+                      {v.attribute_value}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="mt-auto pt-5 border-t border-black/10 flex flex-col gap-3">
+            {isOutOfStock ? (
+              <p className="m-0 text-sm font-semibold text-red-700">Sin stock en esta opción</p>
+            ) : (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold">Cantidad</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Quitar ${formatQty(step, product.unit_type)}`}
+                    disabled={quantity <= step}
+                    onClick={() => change(-step)}
+                    className="w-10 h-10 rounded-full border flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                    style={{ borderColor: "currentColor" }}
+                  >
+                    <Minus className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <output aria-live="polite" className="min-w-[5rem] text-center font-bold tabular-nums">
+                    {formatQty(quantity, product.unit_type)}
+                  </output>
+                  <button
+                    type="button"
+                    aria-label={`Sumar ${formatQty(step, product.unit_type)}`}
+                    disabled={quantity + step > maxStock + 1e-9}
+                    onClick={() => change(step)}
+                    className="w-10 h-10 rounded-full border flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                    style={{ borderColor: "currentColor" }}
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             )}
-
-            {/* Stock disponible */}
-            <div className="mt-3 text-xs">
-              {isOutOfStock ? (
-                <span className="text-red-600 font-semibold">
-                  Sin stock en esta opción
-                </span>
-              ) : (
-                <span className="text-emerald-700 font-medium inline-flex items-center gap-1">
-                  <Check className="w-3.5 h-3.5" /> Stock disponible: {maxStock}{" "}
-                  {product.unit_label}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Cantidad + Botón Agregar */}
-          <div className="mt-6 pt-4 border-t flex items-center gap-3">
-            <div className="flex items-center border rounded-xl overflow-hidden bg-slate-50">
-              <button
-                type="button"
-                disabled={isOutOfStock || quantity <= 1}
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                className="px-3 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-30"
-              >
-                -
-              </button>
-              <span className="px-3 text-sm font-bold text-slate-900">
-                {quantity}
-              </span>
-              <button
-                type="button"
-                disabled={isOutOfStock || quantity >= maxStock}
-                onClick={() => setQuantity((q) => Math.min(maxStock, q + 1))}
-                className="px-3 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-30"
-              >
-                +
-              </button>
-            </div>
-
             <button
               type="button"
               disabled={isOutOfStock}
               onClick={handleAdd}
-              className="flex-1 py-3 px-4 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition hover:opacity-95 disabled:bg-slate-200 disabled:text-slate-400"
-              style={
-                !isOutOfStock
-                  ? { backgroundColor: "var(--store-primary)" }
-                  : undefined
-              }
+              className="h-12 rounded-full text-white font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              style={{ backgroundColor: "var(--color-primary, #111827)" }}
             >
-              <ShoppingBag className="w-4 h-4" />
-              {isOutOfStock ? "Sin Stock" : "Agregar al Pedido"}
+              Agregar al pedido · {money(unitPrice * quantity)}
+            </button>
+            <button
+              type="button"
+              onClick={share}
+              className="h-10 inline-flex items-center justify-center gap-2 text-sm font-medium opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" aria-hidden="true" />
+              {copied ? "Link copiado" : "Compartir este producto"}
             </button>
           </div>
         </div>

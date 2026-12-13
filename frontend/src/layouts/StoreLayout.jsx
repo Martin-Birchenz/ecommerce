@@ -1,12 +1,5 @@
 import { Outlet, Link, useParams } from "react-router-dom";
-import {
-  ShoppingBag,
-  Store,
-  MessageCircle,
-  MapPin,
-  Clock,
-  Truck,
-} from "lucide-react";
+import { ShoppingBag, Store, MessageCircle, MapPin, Clock } from "lucide-react";
 import { StoreProvider, useStore } from "../context/StoreContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import CartDrawer from "../components/storefront/CartDrawer.jsx";
@@ -26,7 +19,7 @@ function StoreLayoutContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3" role="status">
         <div
           className="w-10 h-10 border-4 border-t-transparent rounded-full animate-spin"
           style={{
@@ -34,9 +27,7 @@ function StoreLayoutContent() {
             borderTopColor: "transparent",
           }}
         />
-        <p className="text-sm font-semibold text-slate-500">
-          Preparando catálogo...
-        </p>
+        <p className="text-sm font-medium text-slate-500">Cargando la tienda…</p>
       </div>
     );
   }
@@ -58,180 +49,107 @@ function StoreLayoutContent() {
   }
 
   const settings = store.settings || store;
-  const freeShippingMin = Number(settings.free_shipping_min || 0);
   const whatsappUrl = `https://wa.me/${store.whatsapp_number || ""}?text=${encodeURIComponent(
     `Hola ${store.name}, te escribo desde la tienda online.`,
   )}`;
 
   return (
     <div
-      className="min-h-screen flex flex-col selection:text-white"
+      className="min-h-screen flex flex-col"
       style={{
-        backgroundColor: "var(--color-bg, #F8FAFC)",
-        color: "var(--color-text, #0F172A)",
+        backgroundColor: "var(--color-bg, #FFFFFF)",
+        color: "var(--color-text, #111827)",
+        fontFamily: "var(--font-body)",
       }}
     >
-      {/* Top Announcement Bar */}
-      {(freeShippingMin > 0 || settings.business_hours || store.address) && (
-        <div
-          className="text-white text-[11px] sm:text-xs font-medium py-2 px-4"
-          style={{ backgroundColor: "var(--color-primary, #0F172A)" }}
-        >
-          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-x-6 gap-y-1">
-            {freeShippingMin > 0 ? (
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <Truck className="w-3.5 h-3.5" />
-                Envío GRATIS en compras superiores a $
-                {freeShippingMin.toLocaleString("es-AR")}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                <Store className="w-3.5 h-3.5" />
-                Tienda Oficial · Pedidos online directos
-              </span>
-            )}
+      <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-black">
+        Ir al catálogo
+      </a>
 
-            <div className="hidden sm:flex items-center gap-4 opacity-90">
-              {store.address && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3 h-3" /> {store.address}
-                </span>
-              )}
-              {settings.business_hours && (
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> {settings.business_hours}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Navbar Sticky */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xl border-b border-slate-200/70 shadow-2xs">
-        <div className="max-w-6xl mx-auto px-4 h-16 sm:h-18 flex items-center justify-between gap-4">
-          <Link
-            to={`/t/${slug}`}
-            className="flex items-center gap-3 min-w-0 group"
-          >
+      <header
+        className="sticky top-0 z-30 border-b border-current/10 backdrop-blur-md"
+        style={{ backgroundColor: "color-mix(in srgb, var(--color-bg, #FFFFFF) 88%, transparent)" }}
+      >
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <Link to={`/t/${slug}`} className="flex items-center gap-3 min-w-0">
             {store.logo_url ? (
-              <img
-                src={store.logo_url}
-                alt={store.name}
-                className="h-10 w-10 sm:h-11 sm:w-11 object-cover rounded-xl border border-slate-200/80 shadow-2xs shrink-0"
-              />
-            ) : (
-              <div
-                className="h-10 w-10 sm:h-11 sm:w-11 rounded-xl flex items-center justify-center text-white font-extrabold text-lg shrink-0 shadow-xs"
-                style={{ backgroundColor: "var(--color-primary, #0F172A)" }}
-              >
-                {store.name?.charAt(0).toUpperCase() || "T"}
-              </div>
-            )}
-            <div className="min-w-0">
-              <span className="font-heading font-extrabold text-base sm:text-lg tracking-tight text-slate-900 block truncate">
-                {store.name}
-              </span>
-              {settings.business_hours && (
-                <span className="text-[11px] text-slate-500 block truncate sm:hidden">
-                  {settings.business_hours}
-                </span>
-              )}
-            </div>
+              <img src={store.logo_url} alt="" className="h-9 w-9 object-cover rounded-sm shrink-0" />
+            ) : null}
+            <span className="font-heading font-bold text-base sm:text-lg tracking-tight truncate">
+              {store.name}
+            </span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1 sm:gap-2">
             {settings.instagram_url && (
               <a
                 href={settings.instagram_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Instagram"
-                className="hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
+                aria-label={`Instagram de ${store.name}`}
+                className="hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-full opacity-70 hover:opacity-100"
               >
-                <svg
-                  className="w-4 h-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
+                <svg aria-hidden="true" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
                   <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
                   <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
                 </svg>
               </a>
             )}
-
             <button
               type="button"
               onClick={() => setIsOpen(true)}
-              className="relative inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-bold text-white shadow-sm hover:opacity-95 active:scale-[0.98] transition cursor-pointer"
-              style={{ backgroundColor: "var(--color-primary, #0F172A)" }}
+              aria-label={`Ver pedido, ${totalCount} ${totalCount === 1 ? "producto" : "productos"}`}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-bold text-white cursor-pointer hover:opacity-90"
+              style={{ backgroundColor: "var(--color-primary, #111827)" }}
             >
-              <ShoppingBag className="w-4 h-4" />
-              <span className="hidden xs:inline">Mi Carrito</span>
-              <span
-                className="px-2 py-0.5 text-xs font-extrabold rounded-full text-white"
-                style={{ backgroundColor: "var(--color-accent, #10B981)" }}
-              >
-                {totalCount}
-              </span>
+              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Pedido</span>
+              <span className="tabular-nums">{totalCount}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Contenido Principal */}
-      <main className="flex-1">
+      <main id="contenido" className="flex-1">
         <Outlet />
       </main>
 
-      {/* Botón Flotante de WhatsApp */}
       {store.whatsapp_number && (
         <a
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Consultar por WhatsApp"
-          className="fixed bottom-5 right-5 z-30 flex items-center gap-2 px-4 py-3.5 rounded-full text-white font-bold text-xs shadow-xl transition-transform hover:scale-105"
-          style={{ backgroundColor: "#25D366" }}
+          aria-label={`Escribir a ${store.name} por WhatsApp`}
+          className="fixed bottom-4 right-4 z-30 w-14 h-14 sm:w-auto sm:px-5 rounded-full text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 hover:scale-105 transition-transform"
+          style={{ backgroundColor: "#1FA855" }}
         >
-          <MessageCircle className="w-5 h-5 fill-white" />
+          <MessageCircle className="w-6 h-6" aria-hidden="true" />
           <span className="hidden sm:inline">Consultanos</span>
         </a>
       )}
 
-      {/* Footer Limpio */}
-      <footer className="bg-white border-t border-slate-200/80 py-10 mt-14 text-sm text-slate-600">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="space-y-1">
-            <p className="font-heading font-extrabold text-base text-slate-900">
-              {store.name}
-            </p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-              {store.address && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5" /> {store.address}
-                </span>
-              )}
-              {settings.business_hours && (
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> {settings.business_hours}
-                </span>
-              )}
-            </div>
+      <footer className="border-t border-current/10 mt-8">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 grid gap-6 sm:grid-cols-[1fr_auto] text-sm">
+          <div className="space-y-1.5">
+            <p className="m-0 font-heading font-bold text-base">{store.name}</p>
+            {store.address && (
+              <p className="m-0 opacity-70 inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4" aria-hidden="true" /> {store.address}
+              </p>
+            )}
+            {settings.business_hours && (
+              <p className="m-0 opacity-70 flex items-center gap-1.5">
+                <Clock className="w-4 h-4" aria-hidden="true" /> {settings.business_hours}
+              </p>
+            )}
           </div>
-
-          <div className="text-xs text-slate-400">
-            Compra directa sin registro · Stock actualizado en tiempo real
-          </div>
+          <p className="m-0 opacity-60 sm:text-right sm:self-end">
+            Comprás sin registrarte. El stock se actualiza con cada venta.
+          </p>
         </div>
       </footer>
 
-      {/* Drawer Lateral del Carrito + Checkout */}
       <CartDrawer />
     </div>
   );

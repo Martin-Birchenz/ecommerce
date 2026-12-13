@@ -227,6 +227,46 @@ test("checkout con envío por zona y efectivo", async () => {
   ctx.a.deliveryOrderId = res.body.data.id;
 });
 
+test("venta por peso: acepta fracciones según el paso y rechaza las que no", async () => {
+  const create = await call("POST", "/admin/products", {
+    token: ctx.a.token,
+    body: {
+      category_id: ctx.a.categoryId,
+      name: "Queso por kilo",
+      base_price: 9000,
+      unit_type: "kg",
+      min_step: 0.25,
+      variants: [{ attribute_value: "Horma", stock: 3 }],
+    },
+  });
+  assert.equal(create.status, 201, JSON.stringify(create.body));
+  const list = await call("GET", `/public/${ctx.a.slug}/products`);
+  const prod = list.body.data.find((p) => p.id === create.body.data.id);
+  const variantId = prod.variants[0].id;
+  const base = { customer_name: "Pesos", customer_phone: "3434000009", delivery_type: "pickup", payment_method: "transfer" };
+
+  const ok = await call("POST", `/public/${ctx.a.slug}/orders`, {
+    body: { ...base, items: [{ variant_id: variantId, quantity: 0.75 }] },
+  });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(ok.body.data.total_amount, 6750);
+
+  const bad = await call("POST", `/public/${ctx.a.slug}/orders`, {
+    body: { ...base, items: [{ variant_id: variantId, quantity: 0.3 }] },
+  });
+  assert.equal(bad.status, 400);
+
+  const [[v]] = await pool.query("SELECT stock FROM product_variants WHERE id = ?", [variantId]);
+  assert.equal(Number(v.stock), 2.25);
+});
+
+test("por unidad no se aceptan fracciones", async () => {
+  const res = await call("POST", `/public/${ctx.a.slug}/orders`, {
+    body: { customer_name: "Frac", customer_phone: "3434000010", delivery_type: "pickup", payment_method: "transfer", items: [{ variant_id: ctx.a.variantId, quantity: 1.5 }] },
+  });
+  assert.equal(res.status, 400);
+});
+
 test("no se puede comprar más que el stock", async () => {
   const res = await call("POST", `/public/${ctx.a.slug}/orders`, {
     body: {

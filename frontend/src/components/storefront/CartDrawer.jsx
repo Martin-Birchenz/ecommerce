@@ -10,6 +10,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useCart } from "../../context/CartContext.jsx";
+import { formatQty, money, unitLabel } from "../../utils/units.js";
 import { useStore } from "../../context/StoreContext.jsx";
 import api from "../../config/api.js";
 
@@ -179,7 +180,7 @@ export default function CartDrawer() {
     const lines = (order.items || [])
       .map(
         (i) =>
-          `• ${i.quantity}x ${i.product_name_snapshot} (${i.variant_label_snapshot}) - $${Number(
+          `• ${formatQty(i.quantity, i.unit_type)} ${i.product_name_snapshot} (${i.variant_label_snapshot}) - $${Number(
             i.subtotal,
           ).toLocaleString("es-AR")}`,
       )
@@ -321,62 +322,65 @@ export default function CartDrawer() {
             <div className="space-y-3">
               {items.map((item) => {
                 const title = item.name || item.product_name || "Producto";
+                const step = Number(item.min_step) > 0 ? Number(item.min_step) : 1;
                 return (
                   <div
                     key={item.variant_id}
-                    className="flex gap-3 items-center bg-slate-50 p-3 rounded-xl border"
+                    className="grid grid-cols-[3.5rem_1fr] gap-x-3 gap-y-2 py-3 border-b border-black/10"
                   >
-                    <img
-                      src={
-                        item.image_url || "https://placehold.co/80x80?text=Item"
-                      }
-                      alt={title}
-                      className="w-14 h-14 rounded-lg object-cover bg-white"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-slate-900 truncate">
-                        {title}
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt=""
+                        className="w-14 h-14 rounded-md object-cover shrink-0"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="w-14 h-14 rounded-md shrink-0 flex items-center justify-center font-heading font-bold text-lg"
+                        style={{ backgroundColor: "var(--color-surface, #F1F5F9)" }}
+                      >
+                        {title[0]?.toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm leading-snug">{title}</p>
+                      <p className="text-xs opacity-70">
+                        {item.variant_label} · {money(item.unit_price)} por {unitLabel(item.unit_type)}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        {item.variant_label}
-                      </p>
-                      <p className="text-xs font-bold text-slate-800 mt-0.5">
-                        $
-                        {(item.unit_price * item.quantity).toLocaleString(
-                          "es-AR",
-                        )}
+                      <p className="text-sm font-bold mt-0.5 tabular-nums">
+                        {money(item.unit_price * item.quantity)}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="col-start-2 flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() =>
-                          updateQuantity(item.variant_id, item.quantity - 1)
-                        }
-                        className="w-7 h-7 rounded border bg-white flex items-center justify-center"
+                        aria-label={`Quitar ${formatQty(step, item.unit_type)} de ${title}`}
+                        onClick={() => updateQuantity(item.variant_id, item.quantity - step)}
+                        className="w-9 h-9 rounded-full border border-black/15 flex items-center justify-center cursor-pointer"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      <span className="text-xs font-bold w-5 text-center">
-                        {item.quantity}
+                      <span className="text-xs font-bold min-w-[3.25rem] text-center tabular-nums">
+                        {formatQty(item.quantity, item.unit_type)}
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          updateQuantity(item.variant_id, item.quantity + 1)
-                        }
-                        disabled={item.quantity >= item.max_stock}
-                        className="w-7 h-7 rounded border bg-white flex items-center justify-center disabled:opacity-40"
+                        aria-label={`Sumar ${formatQty(step, item.unit_type)} de ${title}`}
+                        onClick={() => updateQuantity(item.variant_id, item.quantity + step)}
+                        disabled={item.quantity + step > item.max_stock + 1e-9}
+                        className="w-9 h-9 rounded-full border border-black/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
+                        aria-label={`Eliminar ${title} del pedido`}
                         onClick={() => removeItem(item.variant_id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600"
+                        className="ml-auto w-9 h-9 flex items-center justify-center opacity-60 hover:opacity-100 hover:text-red-600 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>

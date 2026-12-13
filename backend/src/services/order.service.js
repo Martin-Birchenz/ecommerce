@@ -94,7 +94,7 @@ const OrderService = {
       for (const item of payload.items) {
         qtyByVariant.set(
           item.variant_id,
-          (qtyByVariant.get(item.variant_id) || 0) + item.quantity,
+          Math.round(((qtyByVariant.get(item.variant_id) || 0) + item.quantity) * 1000) / 1000,
         );
       }
       const sortedVariantIds = Array.from(qtyByVariant.keys()).sort(
@@ -109,7 +109,8 @@ const OrderService = {
 
         const [rows] = await connection.query(
           `SELECT pv.id AS variant_id, pv.stock, pv.price_override, pv.attribute_value, pv.is_active AS variant_active,
-                  p.id AS product_id, p.name AS product_name, p.base_price, p.is_active AS product_active
+                  p.id AS product_id, p.name AS product_name, p.base_price, p.is_active AS product_active,
+                  p.unit_type, p.min_step
            FROM product_variants pv
            INNER JOIN products p ON pv.product_id = p.id
            WHERE pv.id = ? AND pv.store_id = ?
@@ -130,6 +131,18 @@ const OrderService = {
         }
 
         const v = rows[0];
+
+        // La cantidad tiene que respetar el mínimo y el paso del producto
+        // (ej. de a 0,1 kg). Se compara en milésimas para evitar errores de coma flotante.
+        const stepMilli = Math.max(1, Math.round(Number(v.min_step || 1) * 1000));
+        const qtyMilli = Math.round(requestedQty * 1000);
+        if (qtyMilli < stepMilli || qtyMilli % stepMilli !== 0) {
+          throw httpError(
+            400,
+            `La cantidad de "${v.product_name}" tiene que ser múltiplo de ${Number(v.min_step).toLocaleString("es-AR")}`,
+          );
+        }
+
         if (v.stock < requestedQty) {
           const err = new Error(
             `Stock insuficiente para "${v.product_name} (${v.attribute_value})". Disponible: ${v.stock}`,
@@ -151,6 +164,7 @@ const OrderService = {
           product_name_snapshot: v.product_name,
           variant_label_snapshot: v.attribute_value,
           quantity: requestedQty,
+          unit_type: v.unit_type,
           unit_price: unitPrice,
           subtotal: lineSubtotal,
         });

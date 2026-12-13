@@ -2,7 +2,13 @@ const { z } = require("zod");
 
 const orderItemSchema = z.object({
   variant_id: z.coerce.number().int().positive("Variante inválida"),
-  quantity: z.coerce.number().int().positive("La cantidad debe ser al menos 1"),
+  // Admite fracciones para productos por peso o medida (ej. 0,5 kg).
+  // El mínimo y el paso reales de cada producto se validan en el servicio.
+  quantity: z.coerce
+    .number()
+    .positive("La cantidad debe ser mayor a 0")
+    .max(100000)
+    .transform((n) => Math.round(n * 1000) / 1000),
 });
 
 const createOrderSchema = z
